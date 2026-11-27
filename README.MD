@@ -86,6 +86,8 @@ See [ROADMAP.md](ROADMAP.md) for the long-range plan: seven stages that turn Zoe
 
 Next up is Stage 1, "Live with it": a fixed home for the database and logs, EF Core migrations, a tray icon and auto-start, local-day stats, and CI on Windows.
 
+The work is tracked as [GitHub issues](https://github.com/Vanndavid/zoe/issues), one milestone per stage. Each issue lists what it depends on at the top and is self-contained. To pick one up, read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
 ## License
 
 Private project — for personal use.

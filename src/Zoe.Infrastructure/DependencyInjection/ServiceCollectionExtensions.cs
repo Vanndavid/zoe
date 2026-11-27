@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,15 +85,78 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    public static async Task EnsureZoeDatabaseCreatedAsync(this IServiceProvider serviceProvider)
+    private const string BaselineMigrationId = "20261127062352_Baseline";
+    private const string EfCoreProductVersion = "8.0.11";
+
+    public static async Task MigrateZoeDatabaseAsync(this IServiceProvider serviceProvider)
     {
         using var scope = serviceProvider.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();
-        var created = await dbContext.Database.EnsureCreatedAsync();
-        if (!created)
+
+        await AdoptLegacyDatabaseIfNeededAsync(dbContext);
+        await dbContext.Database.MigrateAsync();
+    }
+
+    private static async Task AdoptLegacyDatabaseIfNeededAsync(ZoeDbContext dbContext)
+    {
+        var hasActivityEvents = await TableExistsAsync(dbContext, "ActivityEvents");
+        var hasMigrationsHistory = await TableExistsAsync(dbContext, "__EFMigrationsHistory");
+
+        if (!hasActivityEvents || hasMigrationsHistory)
         {
-            // EnsureCreated does not evolve existing databases — add personal-state tables if missing.
-            await EnsurePersonalStateTablesAsync(dbContext);
+            return;
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        // Older pre-migration databases may predate the personal-state tables.
+        await EnsurePersonalStateTablesAsync(dbContext);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+                "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
+                "ProductVersion" TEXT NOT NULL
+            );
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+            VALUES ({0}, {1});
+            """,
+            BaselineMigrationId,
+            EfCoreProductVersion);
+
+        await transaction.CommitAsync();
+    }
+
+    private static async Task<bool> TableExistsAsync(ZoeDbContext dbContext, string tableName)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync();
+        }
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name LIMIT 1;";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "$name";
+            parameter.Value = tableName;
+            command.Parameters.Add(parameter);
+
+            return await command.ExecuteScalarAsync() is not null;
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
         }
     }
 

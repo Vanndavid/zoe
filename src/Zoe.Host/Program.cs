@@ -19,7 +19,7 @@ builder.Services.AddZoeInfrastructure(builder.Configuration);
 builder.Services.AddZoeAi();
 
 using var host = builder.Build();
-await host.Services.EnsureZoeDatabaseCreatedAsync();
+await host.Services.MigrateZoeDatabaseAsync();
 
 var eventBus = host.Services.GetRequiredService<IEventBus>();
 var sessionId = Guid.NewGuid();

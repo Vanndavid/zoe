@@ -22,7 +22,7 @@ public class EventStoreTests : IAsyncLifetime
         services.AddScoped<IEventStore, EventStoreRepository>();
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
     }
 
     public async Task DisposeAsync()

@@ -25,7 +25,7 @@ public class ContextServiceTests : IAsyncLifetime
         services.AddScoped<IContextService, ContextService>();
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
 
         var goalRepo = _serviceProvider.GetRequiredService<IGoalRepository>();
         await goalRepo.AddAsync(new Goal { Name = "Finish Login System", Priority = 1 });
@@ -192,7 +192,7 @@ public class DecisionEngineTests : IAsyncLifetime
         services.AddScoped<IDecisionEngine, DecisionEngine>();
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
     }
 
     public async Task DisposeAsync()
@@ -267,7 +267,7 @@ public class MemoryServiceTests : IAsyncLifetime
         services.AddScoped<IMemoryService, MemoryService>();
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
     }
 
     public async Task DisposeAsync()

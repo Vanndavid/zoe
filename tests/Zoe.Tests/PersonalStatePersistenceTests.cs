@@ -18,7 +18,7 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _serviceProvider = BuildProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
     }
 
     public async Task DisposeAsync()
@@ -129,7 +129,7 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EnsureZoeDatabaseCreatedAsync_AddsPersonalStateTablesToExistingDatabase()
+    public async Task MigrateZoeDatabaseAsync_AddsPersonalStateTablesToExistingDatabase()
     {
         var upgradePath = Path.Combine(Path.GetTempPath(), $"zoe-upgrade-{Guid.NewGuid():N}.db");
 
@@ -159,7 +159,7 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
             var services = new ServiceCollection();
             services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={upgradePath}"));
             await using var provider = services.BuildServiceProvider();
-            await provider.EnsureZoeDatabaseCreatedAsync();
+            await provider.MigrateZoeDatabaseAsync();
 
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();

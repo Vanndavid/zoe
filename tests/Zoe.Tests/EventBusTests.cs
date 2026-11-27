@@ -25,7 +25,7 @@ public class EventBusTests : IAsyncLifetime
         services.AddScoped<IEventHandler, EventStoreHandler>();
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
     }
 
     public async Task DisposeAsync()

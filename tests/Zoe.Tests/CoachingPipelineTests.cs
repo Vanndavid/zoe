@@ -35,7 +35,7 @@ public class CoachingPipelineTests : IAsyncLifetime
         services.AddSingleton<INotificationService>(_notifier);
 
         _serviceProvider = services.BuildServiceProvider();
-        await _serviceProvider.EnsureZoeDatabaseCreatedAsync();
+        await _serviceProvider.MigrateZoeDatabaseAsync();
 
         // All-day work hours so the result does not depend on when the test runs.
         await _serviceProvider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings

@@ -37,7 +37,7 @@ public partial class App : System.Windows.Application
             })
             .Build();
 
-        await _host.Services.EnsureZoeDatabaseCreatedAsync();
+        await _host.Services.MigrateZoeDatabaseAsync();
         await _host.StartAsync();
 
         var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();

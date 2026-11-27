@@ -52,6 +52,6 @@ public sealed class DataExportService : IDataExportService
     public async Task DeleteAllDataAsync(CancellationToken cancellationToken = default)
     {
         await _dbContext.Database.EnsureDeletedAsync(cancellationToken);
-        await _dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        await _dbContext.Database.MigrateAsync(cancellationToken);
     }
 }

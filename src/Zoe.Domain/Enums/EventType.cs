@@ -20,5 +20,9 @@ public enum EventType
     PromptAnswered,
     CommitmentCreated,
     CommitmentResolved,
-    CheckInFired
+    CheckInFired,
+    MonitoringStarted,
+    MonitoringStopped,
+    SystemSuspended,
+    SystemResumed
 }

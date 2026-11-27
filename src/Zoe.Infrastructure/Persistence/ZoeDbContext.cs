@@ -26,6 +26,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<Commitment> Commitments => Set<Commitment>();
 
+    public DbSet<ActivitySpan> ActivitySpans => Set<ActivitySpan>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -155,6 +157,20 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(commitment => commitment.OutcomeReason).HasMaxLength(1000);
             entity.HasIndex(commitment => commitment.LocalDate);
             entity.HasIndex(commitment => commitment.Status);
+        });
+
+        modelBuilder.Entity<ActivitySpan>(entity =>
+        {
+            entity.ToTable("ActivitySpans");
+            entity.HasKey(span => span.Id);
+            entity.Property(span => span.Start).HasConversion(dateTimeOffsetConverter);
+            entity.Property(span => span.End).HasConversion(dateTimeOffsetConverter);
+            entity.Property(span => span.Kind).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(span => span.Application).HasMaxLength(256);
+            entity.Property(span => span.WindowTitle).HasMaxLength(2000);
+            entity.Property(span => span.Category).HasMaxLength(128);
+            entity.Ignore(span => span.Duration);
+            entity.HasIndex(span => span.LocalDate);
         });
     }
 }

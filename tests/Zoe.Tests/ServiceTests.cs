@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
+using Zoe.Application.Services.Spans;
 using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
@@ -15,14 +16,23 @@ namespace Zoe.Tests;
 public class ContextServiceTests : IAsyncLifetime
 {
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"zoe-ctx-{Guid.NewGuid():N}.db");
+    private readonly TimeZoneInfo _zone = LocalDayTests.CreateDstZone();
+    private readonly FakeTimeProvider _clock = new();
     private ServiceProvider _serviceProvider = null!;
 
     public async Task InitializeAsync()
     {
+        _clock.SetLocalTimeZone(_zone);
+        _clock.SetUtcNow(LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(11, 0), _zone));
+
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={_databasePath}"));
         services.AddScoped<IEventStore, EventStoreRepository>();
+        services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddScoped<ISpanService, SpanService>();
         services.AddSingleton<IGoalRepository, SqliteGoalRepository>();
         services.AddScoped<IContextService, ContextService>();
 
@@ -46,6 +56,7 @@ public class ContextServiceTests : IAsyncLifetime
         var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
         var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
 
+        // 25 minutes on a productive app reaches High focus (>= 20 minutes).
         await eventStore.AppendAsync(ActivityEvent.Create(
             EventType.WindowChanged,
             "WindowMonitor",
@@ -53,14 +64,41 @@ public class ContextServiceTests : IAsyncLifetime
             {
                 ["application"] = "devenv",
                 ["windowTitle"] = "AuthenticationService.cs"
-            })));
+            }),
+            timestamp: _clock.GetUtcNow().AddMinutes(-25)));
 
         var context = await contextService.GetCurrentContextAsync();
 
         Assert.Equal("devenv", context.ActiveApplication);
+        Assert.Equal("AuthenticationService.cs", context.ActiveWindowTitle);
         Assert.Equal("High", context.FocusLevel);
+        Assert.Equal("Deep Work", context.EstimatedState);
         Assert.True(context.GoalAlignmentPercent >= 80);
         Assert.NotEmpty(context.Evidence);
+    }
+
+    [Fact]
+    public async Task GetCurrentContextAsync_ShortProductiveSpan_ReportsMediumFocus()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
+
+        await eventStore.AppendAsync(ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = "devenv",
+                ["windowTitle"] = "AuthenticationService.cs"
+            }),
+            timestamp: _clock.GetUtcNow().AddMinutes(-10)));
+
+        var context = await contextService.GetCurrentContextAsync();
+
+        Assert.Equal("devenv", context.ActiveApplication);
+        Assert.Equal("Medium", context.FocusLevel);
+        Assert.Equal("Active", context.EstimatedState);
     }
 
     [Fact]
@@ -69,7 +107,7 @@ public class ContextServiceTests : IAsyncLifetime
         using var scope = _serviceProvider.CreateScope();
         var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
         var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
-        var baseTime = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var baseTime = _clock.GetUtcNow().AddMinutes(-10);
 
         await eventStore.AppendAsync(ActivityEvent.Create(
             EventType.WindowChanged,
@@ -394,13 +432,22 @@ public class DecisionEngineTests : IAsyncLifetime
 public class MemoryServiceTests : IAsyncLifetime
 {
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"zoe-mem-{Guid.NewGuid():N}.db");
+    private readonly TimeZoneInfo _zone = LocalDayTests.CreateDstZone();
+    private readonly FakeTimeProvider _clock = new();
     private ServiceProvider _serviceProvider = null!;
 
     public async Task InitializeAsync()
     {
+        _clock.SetLocalTimeZone(_zone);
+        _clock.SetUtcNow(LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(18, 0), _zone));
+
         var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={_databasePath}"));
         services.AddScoped<IEventStore, EventStoreRepository>();
+        services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddScoped<ISpanService, SpanService>();
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
         services.AddScoped<IMemoryService, MemoryService>();
 
@@ -420,7 +467,7 @@ public class MemoryServiceTests : IAsyncLifetime
         using var scope = _serviceProvider.CreateScope();
         var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
         var memoryService = scope.ServiceProvider.GetRequiredService<IMemoryService>();
-        var baseTime = DateTimeOffset.UtcNow;
+        var baseTime = _clock.GetUtcNow().AddMinutes(-20);
 
         for (var i = 0; i < 5; i++)
         {
@@ -440,6 +487,62 @@ public class MemoryServiceTests : IAsyncLifetime
 
         Assert.Contains(memories, m => m.Category == "DistractionPattern");
     }
+
+    [Fact]
+    public async Task ExtractMemoriesFromHistoryAsync_ComputesProductiveHoursFromSpanMinutes()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var memoryService = scope.ServiceProvider.GetRequiredService<IMemoryService>();
+        var yesterday = new DateOnly(2026, 6, 14);
+        var session = Guid.NewGuid();
+
+        // Hour 10: 5 rapid 1-minute switches (5 minutes total, 5 events).
+        for (var i = 0; i < 5; i++)
+        {
+            await eventStore.AppendAsync(ActivityEvent.Create(
+                EventType.WindowChanged,
+                "WindowMonitor",
+                EventPayload.FromDictionary(new Dictionary<string, string>
+                {
+                    ["application"] = i % 2 == 0 ? "Code" : "WindowsTerminal",
+                    ["windowTitle"] = $"Task {i}"
+                }),
+                sessionId: session,
+                timestamp: LocalDay.At(yesterday, new TimeOnly(10, i), _zone)));
+        }
+
+        await eventStore.AppendAsync(ActivityEvent.Create(
+            EventType.MonitoringStopped,
+            "MonitoringService",
+            EventPayload.FromDictionary(new Dictionary<string, string> { ["sessionId"] = session.ToString() }),
+            sessionId: session,
+            timestamp: LocalDay.At(yesterday, new TimeOnly(10, 5), _zone)));
+
+        // Hour 14: 1 continuous 50-minute span (50 minutes total, 1 event).
+        await eventStore.AppendAsync(ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = "devenv",
+                ["windowTitle"] = "Core.cs"
+            }),
+            sessionId: session,
+            timestamp: LocalDay.At(yesterday, new TimeOnly(14, 5), _zone)));
+        await eventStore.AppendAsync(ActivityEvent.Create(
+            EventType.MonitoringStopped,
+            "MonitoringService",
+            EventPayload.FromDictionary(new Dictionary<string, string> { ["sessionId"] = session.ToString() }),
+            sessionId: session,
+            timestamp: LocalDay.At(yesterday, new TimeOnly(14, 55), _zone)));
+
+        await memoryService.ExtractMemoriesFromHistoryAsync();
+        var memories = await memoryService.GetRelevantMemoriesAsync();
+
+        var productiveHours = Assert.Single(memories, m => m.Category == "ProductiveHours");
+        Assert.Equal("Most active hours: 14:00, 10:00", productiveHours.Summary);
+    }
 }
 
 public class StatisticsServiceTests : IAsyncLifetime
@@ -457,6 +560,9 @@ public class StatisticsServiceTests : IAsyncLifetime
         services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={_databasePath}"));
         services.AddSingleton<TimeProvider>(_clock);
         services.AddScoped<IEventStore, EventStoreRepository>();
+        services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IStatisticsService, StatisticsService>();
 
         _serviceProvider = services.BuildServiceProvider();
@@ -479,10 +585,10 @@ public class StatisticsServiceTests : IAsyncLifetime
         await SeedAsync(
             WindowEvent("devenv", LocalDay.At(day, new TimeOnly(9, 0), _zone), session),
             WindowEvent("chrome", LocalDay.At(day, new TimeOnly(11, 0), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day, new TimeOnly(12, 0), _zone)),
+            IdleStartedEvent(LocalDay.At(day, new TimeOnly(12, 0), _zone), session),
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day, new TimeOnly(12, 30), _zone)));
+                timestamp: LocalDay.At(day, new TimeOnly(12, 30), _zone)),
+            MonitoringStoppedEvent(LocalDay.At(day, new TimeOnly(12, 30), _zone), session));
 
         var summary = await GetDailySummaryAsync(day);
 
@@ -503,17 +609,16 @@ public class StatisticsServiceTests : IAsyncLifetime
         await SeedAsync(
             // 21:00-22:00 local on day1 is 02:00-03:00 UTC on day2 — must NOT appear in day2.
             WindowEvent("chrome", LocalDay.At(day1, new TimeOnly(21, 0), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day1, new TimeOnly(22, 0), _zone)),
+            IdleStartedEvent(LocalDay.At(day1, new TimeOnly(22, 0), _zone), session),
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session,
                 timestamp: LocalDay.At(day1, new TimeOnly(23, 30), _zone)),
             // Active window spans local midnight: 23:30 day1 -> 00:30 day2.
             WindowEvent("Code", LocalDay.At(day1, new TimeOnly(23, 30), _zone), session),
             WindowEvent("chrome", LocalDay.At(day2, new TimeOnly(0, 30), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day2, new TimeOnly(1, 0), _zone)),
+            IdleStartedEvent(LocalDay.At(day2, new TimeOnly(1, 0), _zone), session),
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day2, new TimeOnly(1, 15), _zone)));
+                timestamp: LocalDay.At(day2, new TimeOnly(1, 15), _zone)),
+            MonitoringStoppedEvent(LocalDay.At(day2, new TimeOnly(1, 15), _zone), session));
 
         var summary = await GetDailySummaryAsync(day2);
 
@@ -538,8 +643,7 @@ public class StatisticsServiceTests : IAsyncLifetime
             WindowEvent("Code", LocalDay.At(springForward, new TimeOnly(0, 0), _zone), session),
             // 03:30 (-04:00) -> next midnight (-04:00) is 20h30m elapsed.
             WindowEvent("chrome", LocalDay.At(springForward, new TimeOnly(3, 30), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(springForward.AddDays(1), new TimeOnly(0, 0), _zone)));
+            IdleStartedEvent(LocalDay.At(springForward.AddDays(1), new TimeOnly(0, 0), _zone), session));
 
         var summary = await GetDailySummaryAsync(springForward);
 
@@ -560,8 +664,7 @@ public class StatisticsServiceTests : IAsyncLifetime
             WindowEvent("Code", LocalDay.At(fallBack, new TimeOnly(0, 0), _zone), session),
             // 02:30 (-05:00) -> next midnight (-05:00) is 21h30m elapsed.
             WindowEvent("chrome", LocalDay.At(fallBack, new TimeOnly(2, 30), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(fallBack.AddDays(1), new TimeOnly(0, 0), _zone)));
+            IdleStartedEvent(LocalDay.At(fallBack.AddDays(1), new TimeOnly(0, 0), _zone), session));
 
         var summary = await GetDailySummaryAsync(fallBack);
 
@@ -578,8 +681,7 @@ public class StatisticsServiceTests : IAsyncLifetime
         var session = Guid.NewGuid();
 
         await SeedAsync(
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(day1, new TimeOnly(23, 45), _zone)),
+            IdleStartedEvent(LocalDay.At(day1, new TimeOnly(23, 45), _zone), session),
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session,
                 timestamp: LocalDay.At(day2, new TimeOnly(0, 30), _zone)));
 
@@ -609,7 +711,7 @@ public class StatisticsServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetDailySummaryAsync_PastDayTrailingPeriod_CapsAtFiveMinutes()
+    public async Task GetDailySummaryAsync_PastDayTrailingPeriod_CapsAtFourHours()
     {
         var pastDay = new DateOnly(2026, 6, 14);
         _clock.SetUtcNow(LocalDay.At(pastDay.AddDays(2), new TimeOnly(9, 0), _zone));
@@ -621,8 +723,8 @@ public class StatisticsServiceTests : IAsyncLifetime
 
         var summary = await GetDailySummaryAsync(pastDay);
 
-        Assert.Equal(TimeSpan.FromMinutes(65), summary.TotalActiveTime);
-        Assert.Contains(summary.TopApplications, a => a.Application == "chrome" && a.Duration == TimeSpan.FromMinutes(5));
+        Assert.Equal(TimeSpan.FromHours(5), summary.TotalActiveTime);
+        Assert.Contains(summary.TopApplications, a => a.Application == "chrome" && a.Duration == TimeSpan.FromHours(4));
     }
 
     [Fact]
@@ -638,8 +740,8 @@ public class StatisticsServiceTests : IAsyncLifetime
             // Interventions have no SessionId and must not terminate the active window period.
             ActivityEvent.Create(EventType.InterventionTriggered, "InterventionDelivery",
                 timestamp: LocalDay.At(day, new TimeOnly(9, 15), _zone)),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session1,
-                timestamp: LocalDay.At(day, new TimeOnly(9, 30), _zone)),
+            IdleStartedEvent(LocalDay.At(day, new TimeOnly(9, 30), _zone), session1),
+            // IdleEnded resumes the session's last window (Code) for 09:45-10:00 (15m).
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session1,
                 timestamp: LocalDay.At(day, new TimeOnly(9, 45), _zone)),
             WindowEvent("chrome", LocalDay.At(day, new TimeOnly(10, 0), _zone), session1),
@@ -649,8 +751,8 @@ public class StatisticsServiceTests : IAsyncLifetime
 
         var summary = await GetDailySummaryAsync(day);
 
-        Assert.Equal(TimeSpan.FromMinutes(55), summary.TotalActiveTime);
-        Assert.Equal(TimeSpan.FromMinutes(30), summary.FocusTime);
+        Assert.Equal(TimeSpan.FromMinutes(70), summary.TotalActiveTime);
+        Assert.Equal(TimeSpan.FromMinutes(45), summary.FocusTime);
         Assert.Equal(TimeSpan.FromMinutes(15), summary.TotalIdleTime);
     }
 
@@ -680,14 +782,13 @@ public class StatisticsServiceTests : IAsyncLifetime
         await SeedAsync(
             // Late evening local on Monday (already Tuesday in UTC).
             WindowEvent("Code", LocalDay.At(weekStart, new TimeOnly(22, 0), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(weekStart, new TimeOnly(23, 0), _zone)),
+            IdleStartedEvent(LocalDay.At(weekStart, new TimeOnly(23, 0), _zone), session),
             ActivityEvent.Create(EventType.IdleEnded, "IdleMonitor", sessionId: session,
                 timestamp: LocalDay.At(weekStart, new TimeOnly(23, 10), _zone)),
+            MonitoringStoppedEvent(LocalDay.At(weekStart, new TimeOnly(23, 10), _zone), session),
             // Across DST gap on Sunday: 01:30 (-05:00) -> 03:30 (-04:00) = 1h.
             WindowEvent("devenv", LocalDay.At(weekStart.AddDays(6), new TimeOnly(1, 30), _zone), session),
-            ActivityEvent.Create(EventType.IdleStarted, "IdleMonitor", sessionId: session,
-                timestamp: LocalDay.At(weekStart.AddDays(6), new TimeOnly(3, 30), _zone)));
+            IdleStartedEvent(LocalDay.At(weekStart.AddDays(6), new TimeOnly(3, 30), _zone), session));
 
         using var scope = _serviceProvider.CreateScope();
         var stats = scope.ServiceProvider.GetRequiredService<IStatisticsService>();
@@ -726,6 +827,28 @@ public class StatisticsServiceTests : IAsyncLifetime
             {
                 ["application"] = application,
                 ["windowTitle"] = $"{application} window"
+            }),
+            sessionId: sessionId,
+            timestamp: timestamp);
+
+    private static ActivityEvent IdleStartedEvent(DateTimeOffset idleSince, Guid sessionId) =>
+        ActivityEvent.Create(
+            EventType.IdleStarted,
+            "IdleMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["idleSince"] = idleSince.ToString("O")
+            }),
+            sessionId: sessionId,
+            timestamp: idleSince.AddMinutes(2));
+
+    private static ActivityEvent MonitoringStoppedEvent(DateTimeOffset timestamp, Guid sessionId) =>
+        ActivityEvent.Create(
+            EventType.MonitoringStopped,
+            "MonitoringService",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["sessionId"] = sessionId.ToString()
             }),
             sessionId: sessionId,
             timestamp: timestamp);

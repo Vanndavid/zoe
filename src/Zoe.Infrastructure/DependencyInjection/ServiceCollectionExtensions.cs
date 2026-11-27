@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
+using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
 using Zoe.Infrastructure.Persistence;
 using Zoe.Infrastructure.Services;
@@ -40,7 +41,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
         services.AddSingleton<IReflectionRepository, SqliteReflectionRepository>();
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
+        services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.TryAddSingleton<ISpanLabeler, NullSpanLabeler>();
 
+        services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IContextService, ContextService>();
         services.AddScoped<IGoalService, GoalService>();
         services.AddScoped<ITimelineService, TimelineService>();

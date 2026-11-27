@@ -1,4 +1,5 @@
 using Zoe.Application.Interfaces;
+using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 
@@ -6,8 +7,12 @@ namespace Zoe.Application.Services;
 
 public sealed class ContextService : IContextService
 {
-    private readonly IEventStore _eventStore;
+    private static readonly TimeSpan HighFocusThreshold = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan RecentDistractionWindow = TimeSpan.FromHours(2);
+
+    private readonly ISpanService _spanService;
     private readonly IGoalRepository _goalRepository;
+    private readonly TimeProvider _clock;
 
     private static readonly HashSet<string> ProductiveApps = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -19,44 +24,48 @@ public sealed class ContextService : IContextService
         "chrome", "msedge", "firefox", "Discord", "Steam", "Spotify"
     };
 
-    public ContextService(IEventStore eventStore, IGoalRepository goalRepository)
+    public ContextService(
+        ISpanService spanService,
+        IGoalRepository goalRepository,
+        TimeProvider? clock = null)
     {
-        _eventStore = eventStore;
+        _spanService = spanService;
         _goalRepository = goalRepository;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<Context> GetCurrentContextAsync(CancellationToken cancellationToken = default)
     {
-        var now = DateTimeOffset.UtcNow;
-        var recentEvents = await _eventStore.GetByTimeRangeAsync(
-            now.AddHours(-2),
-            now,
-            cancellationToken);
+        var now = _clock.GetUtcNow();
+        var today = LocalDay.Today(_clock);
+        var (dayStart, _) = LocalDay.Range(today, _clock.LocalTimeZone);
+        var lookbackStart = now - RecentDistractionWindow;
+
+        var spans = lookbackStart < dayStart
+            ? await _spanService.GetSpansAsync(today.AddDays(-1), today, cancellationToken)
+            : await _spanService.GetSpansAsync(today, cancellationToken);
 
         var goals = await _goalRepository.GetAllAsync(cancellationToken);
         var activeGoals = goals.Where(goal => goal.IsActive).ToList();
 
-        var latestWindow = recentEvents
-            .LastOrDefault(e => e.Type == EventType.WindowChanged);
+        var latestSpan = spans.LastOrDefault();
+        var liveSpan = latestSpan is not null && latestSpan.End >= now ? latestSpan : null;
 
-        var activeApp = latestWindow?.Payload.Get("application");
-        var windowTitle = latestWindow?.Payload.Get("windowTitle");
+        var isIdle = liveSpan?.Kind == SpanKind.Idle;
+        var activeApp = liveSpan?.Kind == SpanKind.Active ? liveSpan.Application : null;
+        var windowTitle = liveSpan?.Kind == SpanKind.Active ? liveSpan.WindowTitle : null;
 
-        // Only activity events decide idleness; Zoe's own events (e.g. InterventionTriggered)
-        // must not make an idle user look active.
-        var isIdle = recentEvents
-            .LastOrDefault(e => e.Type is EventType.IdleStarted or EventType.IdleEnded or EventType.WindowChanged)
-            ?.Type == EventType.IdleStarted;
-        var focusLevel = DetermineFocusLevel(activeApp, isIdle, recentEvents);
+        var focusLevel = DetermineFocusLevel(activeApp, isIdle, liveSpan);
         var goalAlignment = CalculateGoalAlignment(activeApp, windowTitle, activeGoals);
         var risk = goalAlignment < 50 ? "High" : goalAlignment < 75 ? "Medium" : "Low";
         var state = isIdle ? "Idle" : focusLevel == "High" ? "Deep Work" : "Active";
 
-        var lastDistraction = FindLastDistractionTime(recentEvents, now);
+        var lastDistraction = FindLastDistractionTime(spans, lookbackStart, now);
         var evidence = BuildEvidence(activeApp, windowTitle, activeGoals, lastDistraction);
 
         return new Context
         {
+            GeneratedAt = now,
             CurrentActivity = isIdle ? "Idle" : activeApp ?? "Unknown",
             FocusLevel = focusLevel,
             GoalAlignmentPercent = goalAlignment,
@@ -72,7 +81,7 @@ public sealed class ContextService : IContextService
     private static string DetermineFocusLevel(
         string? activeApp,
         bool isIdle,
-        IReadOnlyList<ActivityEvent> recentEvents)
+        ActivitySpan? liveSpan)
     {
         if (isIdle)
         {
@@ -81,11 +90,9 @@ public sealed class ContextService : IContextService
 
         if (activeApp is not null && ProductiveApps.Contains(activeApp))
         {
-            var windowChanges = recentEvents.Count(e =>
-                e.Type == EventType.WindowChanged &&
-                e.Timestamp > DateTimeOffset.UtcNow.AddMinutes(-30));
-
-            return windowChanges <= 3 ? "High" : "Medium";
+            return liveSpan is not null && liveSpan.Duration >= HighFocusThreshold
+                ? "High"
+                : "Medium";
         }
 
         if (activeApp is not null && DistractionApps.Contains(activeApp))
@@ -128,18 +135,26 @@ public sealed class ContextService : IContextService
     }
 
     private static TimeSpan? FindLastDistractionTime(
-        IReadOnlyList<ActivityEvent> events,
+        IReadOnlyList<ActivitySpan> spans,
+        DateTimeOffset lookbackStart,
         DateTimeOffset now)
     {
-        var lastDistraction = events
-            .Where(e => e.Type == EventType.WindowChanged)
-            .LastOrDefault(e =>
-            {
-                var app = e.Payload.Get("application");
-                return app is not null && DistractionApps.Contains(app);
-            });
+        var lastDistraction = spans
+            .Where(s =>
+                s.Kind == SpanKind.Active &&
+                s.End >= lookbackStart &&
+                s.Application is not null &&
+                DistractionApps.Contains(s.Application))
+            .OrderBy(s => s.End)
+            .LastOrDefault();
 
-        return lastDistraction is null ? null : now - lastDistraction.Timestamp;
+        if (lastDistraction is null)
+        {
+            return null;
+        }
+
+        var elapsed = now - lastDistraction.End;
+        return elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
     }
 
     private static IReadOnlyList<string> BuildEvidence(

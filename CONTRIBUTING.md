@@ -118,7 +118,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `EventType` | Published by | Payload keys |
 |---|---|---|
 | `WindowChanged` | `WindowMonitor` (*now*) | `application`, `windowTitle` |
-| `IdleStarted` / `IdleEnded` | `IdleMonitor` (*now*); #17 adds `idleSince` to `IdleStarted` | — / `idleSince` |
+| `IdleStarted` / `IdleEnded` | `IdleMonitor` (*now*) | `idleSince` (on `IdleStarted`) |
 | `InterventionTriggered` | `InterventionDeliveryService` (*now*); #35 adds `interventionId`, `commitmentId` | `action`, `message`, `delivered` |
 | `GoalUpdated` / `GoalCompleted` | `GoalService` (*now*) | `goalId` |
 | `UserReflection` | `ReflectionService` (*now*), on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
@@ -127,8 +127,8 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `PromptShown` | `IPromptService` (*now*) | `kind`, `referenceId` |
 | `PromptAnswered` | `PromptDispatcher` (*now*) | `kind`, `referenceId`, `buttonId`, `hasText` |
 | `CheckInFired` | `CheckInSchedulerService` (*now*) | `kind`, `localDate` |
-| `MonitoringStarted` / `MonitoringStopped` | #17 | `sessionId` |
-| `SystemSuspended` / `SystemResumed` | #17 | — |
+| `MonitoringStarted` / `MonitoringStopped` | `MonitoringService` (*now*) | `sessionId` |
+| `SystemSuspended` / `SystemResumed` | `PowerEventsMonitor` (*now*) | — |
 | `ClassificationCorrected` | #21 | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
 | `BudgetReached` | #25 | `month` |
 | `GoalStruggleDismissed` | #30 | `goalId` |

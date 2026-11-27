@@ -19,6 +19,10 @@ public interface IIdleMonitor : IActivityMonitor
 {
 }
 
+public interface IPowerEventsMonitor : IActivityMonitor
+{
+}
+
 public interface IMonitoringService
 {
     bool IsRunning { get; }

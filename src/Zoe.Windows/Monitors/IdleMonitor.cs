@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Zoe.Application.Interfaces;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
+using Zoe.Domain.ValueObjects;
 
 namespace Zoe.Windows.Monitors;
 
@@ -14,6 +15,7 @@ public sealed class IdleMonitor : IIdleMonitor, IDisposable
     private readonly ILogger<IdleMonitor> _logger;
     private readonly TimeSpan _pollInterval;
     private readonly TimeSpan _idleThreshold;
+    private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _cts;
     private Task? _monitorTask;
     private Guid? _sessionId;
@@ -23,12 +25,14 @@ public sealed class IdleMonitor : IIdleMonitor, IDisposable
         IEventBus eventBus,
         ILogger<IdleMonitor> logger,
         TimeSpan? pollInterval = null,
-        TimeSpan? idleThreshold = null)
+        TimeSpan? idleThreshold = null,
+        TimeProvider? timeProvider = null)
     {
         _eventBus = eventBus;
         _logger = logger;
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(5);
         _idleThreshold = idleThreshold ?? TimeSpan.FromMinutes(2);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public string Name => "IdleMonitor";
@@ -77,36 +81,55 @@ public sealed class IdleMonitor : IIdleMonitor, IDisposable
         _cts?.Dispose();
     }
 
+    internal async Task PollOnceAsync(TimeSpan idleTime, CancellationToken cancellationToken = default)
+    {
+        var currentlyIdle = idleTime >= _idleThreshold;
+
+        if (currentlyIdle && !_isIdle)
+        {
+            _isIdle = true;
+            var now = _timeProvider.GetUtcNow();
+            var idleSince = now - idleTime;
+
+            await _eventBus.PublishAsync(
+                ActivityEvent.Create(
+                    EventType.IdleStarted,
+                    Name,
+                    EventPayload.FromDictionary(new Dictionary<string, string>
+                    {
+                        ["idleSince"] = idleSince.ToString("O")
+                    }),
+                    sessionId: _sessionId,
+                    timestamp: now),
+                cancellationToken);
+        }
+        else if (!currentlyIdle && _isIdle)
+        {
+            _isIdle = false;
+            await _eventBus.PublishAsync(
+                ActivityEvent.Create(
+                    EventType.IdleEnded,
+                    Name,
+                    sessionId: _sessionId,
+                    timestamp: _timeProvider.GetUtcNow()),
+                cancellationToken);
+        }
+    }
+
     private async Task MonitorLoopAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                var idleTime = NativeMethods.GetIdleTime();
-                var currentlyIdle = idleTime >= _idleThreshold;
-
-                if (currentlyIdle && !_isIdle)
-                {
-                    _isIdle = true;
-                    await _eventBus.PublishAsync(
-                        ActivityEvent.Create(EventType.IdleStarted, Name, sessionId: _sessionId),
-                        cancellationToken);
-                }
-                else if (!currentlyIdle && _isIdle)
-                {
-                    _isIdle = false;
-                    await _eventBus.PublishAsync(
-                        ActivityEvent.Create(EventType.IdleEnded, Name, sessionId: _sessionId),
-                        cancellationToken);
-                }
+                await PollOnceAsync(NativeMethods.GetIdleTime(), cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "Error in {Monitor} loop", Name);
             }
 
-            await Task.Delay(_pollInterval, cancellationToken);
+            await Task.Delay(_pollInterval, _timeProvider, cancellationToken);
         }
     }
 

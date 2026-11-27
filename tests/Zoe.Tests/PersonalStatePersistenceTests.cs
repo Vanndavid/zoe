@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
+using Zoe.Application.Services.Spans;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 using Zoe.Domain.ValueObjects;
@@ -197,6 +198,9 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
         services.AddSingleton<IGoalRepository, SqliteGoalRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
+        services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IMemoryService, MemoryService>();
         return services.BuildServiceProvider();
     }

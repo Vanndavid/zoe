@@ -126,7 +126,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `CommitmentResolved` | `CommitmentService` (*now*) | `commitmentId`, `status` |
 | `PromptShown` | `IPromptService` (*now*) | `kind`, `referenceId` |
 | `PromptAnswered` | `PromptDispatcher` (*now*) | `kind`, `referenceId`, `buttonId`, `hasText` |
-| `CheckInFired` | #12 | `kind`, `localDate` |
+| `CheckInFired` | `CheckInSchedulerService` (*now*) | `kind`, `localDate` |
 | `MonitoringStarted` / `MonitoringStopped` | #17 | `sessionId` |
 | `SystemSuspended` / `SystemResumed` | #17 | — |
 | `ClassificationCorrected` | #21 | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |

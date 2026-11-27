@@ -19,5 +19,6 @@ public enum EventType
     PromptShown,
     PromptAnswered,
     CommitmentCreated,
-    CommitmentResolved
+    CommitmentResolved,
+    CheckInFired
 }

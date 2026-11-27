@@ -48,6 +48,10 @@ public sealed class ZoeDbContext : DbContext
             timestamp => timestamp.HasValue ? timestamp.Value.UtcTicks : null,
             ticks => ticks.HasValue ? new DateTimeOffset(ticks.Value, TimeSpan.Zero) : null);
 
+        var timeOnlyConverter = new ValueConverter<TimeOnly, long>(
+            time => time.Ticks,
+            ticks => TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks)));
+
         modelBuilder.Entity<ActivityEventRecord>(entity =>
         {
             entity.ToTable("ActivityEvents");
@@ -82,12 +86,22 @@ public sealed class ZoeDbContext : DbContext
             entity.ToTable("UserSettings");
             entity.HasKey(settings => settings.Id);
             entity.Property(settings => settings.LifeProfile).HasMaxLength(4000).IsRequired();
-            entity.Property(settings => settings.WorkDayStart).HasConversion(
-                time => time.Ticks,
-                ticks => TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks)));
-            entity.Property(settings => settings.WorkDayEnd).HasConversion(
-                time => time.Ticks,
-                ticks => TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks)));
+            entity.Property(settings => settings.WorkDayStart).HasConversion(timeOnlyConverter);
+            entity.Property(settings => settings.WorkDayEnd).HasConversion(timeOnlyConverter);
+            entity.Property(settings => settings.CheckInsEnabled)
+                .HasDefaultValue(true)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.MorningCheckInTime)
+                .HasConversion(timeOnlyConverter)
+                .HasDefaultValue(new TimeOnly(9, 0))
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.EveningCheckInTime)
+                .HasConversion(timeOnlyConverter)
+                .HasDefaultValue(new TimeOnly(18, 0))
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.CheckInDays)
+                .HasDefaultValue(CheckInDays.Weekdays)
+                .ValueGeneratedNever();
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

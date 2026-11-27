@@ -73,14 +73,42 @@
                 </Grid>
             </TabItem>
             <TabItem Header="Settings">
-                <StackPanel Margin="8">
-                    <CheckBox Content="Enable monitoring" IsChecked="{Binding MonitoringEnabled}" Margin="0,4"/>
-                    <CheckBox Content="Auto-start with Windows" IsChecked="{Binding AutoStart}" Margin="0,4"/>
-                    <TextBlock Text="Life Profile (tell Zoe how you live and what you want)" Margin="0,12,0,4"/>
-                    <TextBox Text="{Binding LifeProfile, UpdateSourceTrigger=PropertyChanged}"
-                             AcceptsReturn="True" Height="120" TextWrapping="Wrap"/>
-                    <Button Content="Save Settings" Command="{Binding SaveSettingsCommand}" Margin="0,8,0,0" Padding="12,4" HorizontalAlignment="Left"/>
-                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <CheckBox Content="Enable monitoring" IsChecked="{Binding MonitoringEnabled}" Margin="0,4"/>
+                        <CheckBox Content="Auto-start with Windows" IsChecked="{Binding AutoStart}" Margin="0,4"/>
+
+                        <TextBlock Text="Daily Check-ins" FontWeight="Bold" Margin="0,12,0,4"/>
+                        <CheckBox Content="Enable daily check-ins" IsChecked="{Binding CheckInsEnabled}" Margin="0,4"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <TextBlock Text="Morning (HH:mm):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding MorningCheckInTime, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="70" Margin="0,0,20,0"/>
+                            <TextBlock Text="Evening (HH:mm):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding EveningCheckInTime, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="70"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Check-in days" Margin="0,8,0,4"/>
+                        <WrapPanel Margin="0,0,0,4">
+                            <CheckBox Content="Mon" IsChecked="{Binding CheckInMonday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Tue" IsChecked="{Binding CheckInTuesday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Wed" IsChecked="{Binding CheckInWednesday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Thu" IsChecked="{Binding CheckInThursday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Fri" IsChecked="{Binding CheckInFriday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Sat" IsChecked="{Binding CheckInSaturday}" Margin="0,2,12,2"/>
+                            <CheckBox Content="Sun" IsChecked="{Binding CheckInSunday}" Margin="0,2,12,2"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="{Binding SettingsValidationError}" Foreground="Crimson" Margin="0,4,0,0"/>
+
+                        <TextBlock Text="Life Profile (tell Zoe how you live and what you want)" Margin="0,12,0,4"/>
+                        <TextBox Text="{Binding LifeProfile, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True" Height="120" TextWrapping="Wrap"/>
+                        <Button Content="Save Settings" Command="{Binding SaveSettingsCommand}" Margin="0,8,0,0" Padding="12,4" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
 

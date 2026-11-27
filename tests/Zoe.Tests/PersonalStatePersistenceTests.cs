@@ -70,7 +70,11 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
                 InterventionCooldownMinutes = 20,
                 AutoStartWithWindows = false,
                 WorkDayStart = new TimeOnly(8, 30),
-                WorkDayEnd = new TimeOnly(18, 0)
+                WorkDayEnd = new TimeOnly(18, 0),
+                CheckInsEnabled = false,
+                MorningCheckInTime = new TimeOnly(0, 0),
+                EveningCheckInTime = new TimeOnly(21, 15),
+                CheckInDays = CheckInDays.None
             });
         }
 
@@ -89,6 +93,10 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
         Assert.False(loaded.AutoStartWithWindows);
         Assert.Equal(new TimeOnly(8, 30), loaded.WorkDayStart);
         Assert.Equal(new TimeOnly(18, 0), loaded.WorkDayEnd);
+        Assert.False(loaded.CheckInsEnabled);
+        Assert.Equal(new TimeOnly(0, 0), loaded.MorningCheckInTime);
+        Assert.Equal(new TimeOnly(21, 15), loaded.EveningCheckInTime);
+        Assert.Equal(CheckInDays.None, loaded.CheckInDays);
     }
 
     [Fact]

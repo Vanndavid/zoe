@@ -60,11 +60,12 @@ public class DatabaseMigrationTests : IDisposable
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
 
-        Assert.True(applied.Count >= 4);
+        Assert.True(applied.Count >= 5);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCheckInSettings", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -105,16 +106,6 @@ public class DatabaseMigrationTests : IDisposable
                 Timestamp = timestamp
             }));
 
-            seedContext.UserSettings.Add(new UserSettings
-            {
-                Id = settingsId,
-                LifeProfile = "Software engineer",
-                InterventionCooldownMinutes = 25,
-                WorkDayStart = new TimeOnly(9, 0),
-                WorkDayEnd = new TimeOnly(17, 30),
-                UpdatedAt = timestamp
-            });
-
             seedContext.Memories.Add(new Memory
             {
                 Id = memoryId,
@@ -128,23 +119,43 @@ public class DatabaseMigrationTests : IDisposable
             await seedContext.SaveChangesAsync();
         }
 
-        // Insert a legacy Goal row directly because the pre-migration schema predates ExtendGoals.
+        // Seed legacy Goals and UserSettings rows directly because the pre-migration schema predates ExtendGoals and AddCheckInSettings.
         await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
         {
             await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText =
-                """
-                INSERT INTO "Goals" ("Id", "Name", "Description", "Priority", "IsActive", "CreatedAt", "CompletedAt")
-                VALUES ($id, $name, $description, $priority, $isActive, $createdAt, NULL);
-                """;
-            command.Parameters.AddWithValue("$id", goalId.ToString().ToUpperInvariant());
-            command.Parameters.AddWithValue("$name", "Ship migrations");
-            command.Parameters.AddWithValue("$description", "Adopt existing SQLite schema");
-            command.Parameters.AddWithValue("$priority", 1);
-            command.Parameters.AddWithValue("$isActive", 1);
-            command.Parameters.AddWithValue("$createdAt", timestamp.UtcTicks);
-            await command.ExecuteNonQueryAsync();
+            await using (var goalCmd = connection.CreateCommand())
+            {
+                goalCmd.CommandText =
+                    """
+                    INSERT INTO "Goals" ("Id", "Name", "Description", "Priority", "IsActive", "CreatedAt", "CompletedAt")
+                    VALUES ($id, $name, $description, $priority, $isActive, $createdAt, NULL);
+                    """;
+                goalCmd.Parameters.AddWithValue("$id", goalId.ToString().ToUpperInvariant());
+                goalCmd.Parameters.AddWithValue("$name", "Ship migrations");
+                goalCmd.Parameters.AddWithValue("$description", "Adopt existing SQLite schema");
+                goalCmd.Parameters.AddWithValue("$priority", 1);
+                goalCmd.Parameters.AddWithValue("$isActive", 1);
+                goalCmd.Parameters.AddWithValue("$createdAt", timestamp.UtcTicks);
+                await goalCmd.ExecuteNonQueryAsync();
+            }
+
+            await using (var settingsCmd = connection.CreateCommand())
+            {
+                settingsCmd.CommandText =
+                    """
+                    INSERT INTO "UserSettings" (
+                        "Id", "MonitoringEnabled", "AutoStartWithWindows",
+                        "WorkDayStart", "WorkDayEnd", "LifeProfile",
+                        "InterventionCooldownMinutes", "UpdatedAt"
+                    ) VALUES ($id, 1, 1, $workStart, $workEnd, $profile, 25, $updatedAt);
+                    """;
+                settingsCmd.Parameters.AddWithValue("$id", settingsId.ToString().ToUpperInvariant());
+                settingsCmd.Parameters.AddWithValue("$workStart", new TimeOnly(9, 0).Ticks);
+                settingsCmd.Parameters.AddWithValue("$workEnd", new TimeOnly(17, 30).Ticks);
+                settingsCmd.Parameters.AddWithValue("$profile", "Software engineer");
+                settingsCmd.Parameters.AddWithValue("$updatedAt", timestamp.UtcTicks);
+                await settingsCmd.ExecuteNonQueryAsync();
+            }
         }
 
         Assert.DoesNotContain("__EFMigrationsHistory", await GetSqliteObjectsAsync(databasePath, "table"));
@@ -156,11 +167,12 @@ public class DatabaseMigrationTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 4);
+        Assert.True(applied.Count >= 5);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCheckInSettings", StringComparison.Ordinal));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
 
         var storedEvent = Assert.Single(await db.ActivityEvents.AsNoTracking().ToListAsync());
@@ -179,6 +191,10 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Equal(settingsId, storedSettings.Id);
         Assert.Equal("Software engineer", storedSettings.LifeProfile);
         Assert.Equal(25, storedSettings.InterventionCooldownMinutes);
+        Assert.True(storedSettings.CheckInsEnabled);
+        Assert.Equal(new TimeOnly(9, 0), storedSettings.MorningCheckInTime);
+        Assert.Equal(new TimeOnly(18, 0), storedSettings.EveningCheckInTime);
+        Assert.Equal(CheckInDays.Weekdays, storedSettings.CheckInDays);
 
         var storedMemory = Assert.Single(await db.Memories.AsNoTracking().ToListAsync());
         Assert.Equal(memoryId, storedMemory.Id);
@@ -232,11 +248,12 @@ public class DatabaseMigrationTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 4);
+        Assert.True(applied.Count >= 5);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCheckInSettings", StringComparison.Ordinal));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
 
         var storedEvent = Assert.Single(await db.ActivityEvents.AsNoTracking().ToListAsync());
@@ -282,11 +299,12 @@ public class DatabaseMigrationTests : IDisposable
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ZoeDbContext>();
         var applied = (await verifyDb.Database.GetAppliedMigrationsAsync()).ToList();
 
-        Assert.True(applied.Count >= 4);
+        Assert.True(applied.Count >= 5);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCheckInSettings", StringComparison.Ordinal));
         Assert.Empty(await verifyDb.Database.GetPendingMigrationsAsync());
         var goal = Assert.Single(await verifyDb.Goals.AsNoTracking().ToListAsync());
         Assert.Equal("Keep me", goal.Name);
@@ -313,11 +331,12 @@ public class DatabaseMigrationTests : IDisposable
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await verifyDb.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 4);
+        Assert.True(applied.Count >= 5);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCheckInSettings", StringComparison.Ordinal));
         Assert.Empty(await verifyDb.Database.GetPendingMigrationsAsync());
         Assert.Empty(await verifyDb.Goals.AsNoTracking().ToListAsync());
     }

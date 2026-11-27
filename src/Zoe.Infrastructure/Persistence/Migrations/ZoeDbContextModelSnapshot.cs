@@ -228,6 +228,18 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AutoStartWithWindows")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("CheckInDays")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(31);
+
+                    b.Property<bool>("CheckInsEnabled")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<long>("EveningCheckInTime")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(648000000000L);
+
                     b.Property<int>("InterventionCooldownMinutes")
                         .HasColumnType("INTEGER");
 
@@ -238,6 +250,10 @@ namespace Zoe.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("MonitoringEnabled")
                         .HasColumnType("INTEGER");
+
+                    b.Property<long>("MorningCheckInTime")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(324000000000L);
 
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");

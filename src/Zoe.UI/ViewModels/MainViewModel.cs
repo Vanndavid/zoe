@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Zoe.Application.Interfaces;
+using Zoe.Domain.Entities;
+using Zoe.Domain.Enums;
 using Zoe.UI.Services;
 
 namespace Zoe.UI.ViewModels;
@@ -63,6 +66,39 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _lifeProfile = string.Empty;
 
+    [ObservableProperty]
+    private bool _checkInsEnabled = true;
+
+    [ObservableProperty]
+    private string _morningCheckInTime = "09:00";
+
+    [ObservableProperty]
+    private string _eveningCheckInTime = "18:00";
+
+    [ObservableProperty]
+    private bool _checkInMonday = true;
+
+    [ObservableProperty]
+    private bool _checkInTuesday = true;
+
+    [ObservableProperty]
+    private bool _checkInWednesday = true;
+
+    [ObservableProperty]
+    private bool _checkInThursday = true;
+
+    [ObservableProperty]
+    private bool _checkInFriday = true;
+
+    [ObservableProperty]
+    private bool _checkInSaturday;
+
+    [ObservableProperty]
+    private bool _checkInSunday;
+
+    [ObservableProperty]
+    private string _settingsValidationError = string.Empty;
+
     [RelayCommand]
     private async Task ToggleMonitoringAsync()
     {
@@ -73,7 +109,32 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        await _settingsViewModel.SaveAsync(MonitoringEnabled, AutoStart, LifeProfile);
+        if (!SettingsViewModel.TryParseTime(MorningCheckInTime, out var morningTime))
+        {
+            SettingsValidationError = "Morning check-in time must be in HH:mm format (00:00–23:59).";
+            StatusText = SettingsValidationError;
+            return;
+        }
+
+        if (!SettingsViewModel.TryParseTime(EveningCheckInTime, out var eveningTime))
+        {
+            SettingsValidationError = "Evening check-in time must be in HH:mm format (00:00–23:59).";
+            StatusText = SettingsValidationError;
+            return;
+        }
+
+        SettingsValidationError = string.Empty;
+        MorningCheckInTime = morningTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+        EveningCheckInTime = eveningTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        await _settingsViewModel.SaveAsync(
+            MonitoringEnabled,
+            AutoStart,
+            LifeProfile,
+            CheckInsEnabled,
+            morningTime,
+            eveningTime,
+            BuildCheckInDays());
         StatusText = "Settings saved";
     }
 
@@ -85,6 +146,10 @@ public partial class MainViewModel : ObservableObject
             MonitoringEnabled = settings.MonitoringEnabled;
             AutoStart = settings.AutoStartWithWindows;
             LifeProfile = settings.LifeProfile;
+            CheckInsEnabled = settings.CheckInsEnabled;
+            MorningCheckInTime = settings.MorningCheckInTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            EveningCheckInTime = settings.EveningCheckInTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            ApplyCheckInDays(settings.CheckInDays);
         }
 
         await Goals.LoadAsync();
@@ -99,6 +164,30 @@ public partial class MainViewModel : ObservableObject
         {
             StatusText = Goals.StatusText;
         }
+    }
+
+    private CheckInDays BuildCheckInDays()
+    {
+        var days = CheckInDays.None;
+        if (CheckInMonday) days |= CheckInDays.Monday;
+        if (CheckInTuesday) days |= CheckInDays.Tuesday;
+        if (CheckInWednesday) days |= CheckInDays.Wednesday;
+        if (CheckInThursday) days |= CheckInDays.Thursday;
+        if (CheckInFriday) days |= CheckInDays.Friday;
+        if (CheckInSaturday) days |= CheckInDays.Saturday;
+        if (CheckInSunday) days |= CheckInDays.Sunday;
+        return days;
+    }
+
+    private void ApplyCheckInDays(CheckInDays days)
+    {
+        CheckInMonday = days.HasFlag(CheckInDays.Monday);
+        CheckInTuesday = days.HasFlag(CheckInDays.Tuesday);
+        CheckInWednesday = days.HasFlag(CheckInDays.Wednesday);
+        CheckInThursday = days.HasFlag(CheckInDays.Thursday);
+        CheckInFriday = days.HasFlag(CheckInDays.Friday);
+        CheckInSaturday = days.HasFlag(CheckInDays.Saturday);
+        CheckInSunday = days.HasFlag(CheckInDays.Sunday);
     }
 
     private void OnMonitoringStateChanged(bool isRunning)

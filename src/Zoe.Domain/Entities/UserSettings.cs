@@ -1,3 +1,5 @@
+using Zoe.Domain.Enums;
+
 namespace Zoe.Domain.Entities;
 
 public sealed class UserSettings
@@ -15,6 +17,14 @@ public sealed class UserSettings
     public string LifeProfile { get; init; } = string.Empty;
 
     public int InterventionCooldownMinutes { get; init; } = 15;
+
+    public bool CheckInsEnabled { get; init; } = true;
+
+    public TimeOnly MorningCheckInTime { get; init; } = new(9, 0);
+
+    public TimeOnly EveningCheckInTime { get; init; } = new(18, 0);
+
+    public CheckInDays CheckInDays { get; init; } = CheckInDays.Weekdays;
 
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

@@ -98,6 +98,16 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the background check-in scheduler. Intended for the WPF app only.
+    /// </summary>
+    public static IServiceCollection AddZoeCheckIns(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHostedService<CheckInSchedulerService>();
+        return services;
+    }
+
     public static IServiceCollection AddZoeLogging(this IServiceCollection services)
     {
         var logFilePath = Path.Combine(ZoePaths.LogsDirectory, "zoe-.log");

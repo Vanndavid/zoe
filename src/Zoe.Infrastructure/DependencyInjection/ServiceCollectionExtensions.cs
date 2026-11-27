@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Zoe.Application.Interfaces;
@@ -24,6 +25,8 @@ public static class ServiceCollectionExtensions
         // Registers IDbContextFactory<ZoeDbContext> (singleton) and ZoeDbContext (scoped).
         services.AddDbContextFactory<ZoeDbContext>(options =>
             options.UseSqlite(connectionString));
+
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddSingleton<IEventBus, InMemoryEventBus>();
         services.AddScoped<IEventStore, EventStoreRepository>();

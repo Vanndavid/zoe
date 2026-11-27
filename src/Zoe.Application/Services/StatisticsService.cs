@@ -1,4 +1,5 @@
 using Zoe.Application.Interfaces;
+using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 
@@ -6,33 +7,46 @@ namespace Zoe.Application.Services;
 
 public sealed class StatisticsService : IStatisticsService
 {
+    private static readonly TimeSpan LookbackWindow = TimeSpan.FromHours(12);
+    private static readonly TimeSpan TrailingWindowCap = TimeSpan.FromMinutes(5);
+
     private readonly IEventStore _eventStore;
+    private readonly TimeProvider _clock;
 
     private static readonly HashSet<string> ProductiveApps = new(StringComparer.OrdinalIgnoreCase)
     {
         "devenv", "Code", "cursor", "WindowsTerminal", "powershell", "cmd"
     };
 
-    public StatisticsService(IEventStore eventStore)
+    public StatisticsService(IEventStore eventStore, TimeProvider? clock = null)
     {
         _eventStore = eventStore;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<DailySummary> GetDailySummaryAsync(
         DateOnly date,
         CancellationToken cancellationToken = default)
     {
-        var from = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var to = from.AddDays(1);
-        var events = await _eventStore.GetByTimeRangeAsync(from, to, cancellationToken);
+        var (dayStart, dayEnd) = LocalDay.Range(date, _clock.LocalTimeZone);
+        var now = _clock.GetUtcNow();
+        var isToday = now >= dayStart && now < dayEnd;
+        var isPastDay = now >= dayEnd;
+        var effectiveDayEnd = isToday ? now : (isPastDay ? dayEnd : dayStart);
 
-        var appDurations = CalculateAppDurations(events);
-        var idleTime = CalculateIdleTime(events);
-        var activeTime = TimeSpan.FromHours(8) - idleTime;
-        if (activeTime < TimeSpan.Zero)
-        {
-            activeTime = TimeSpan.Zero;
-        }
+        var events = await _eventStore.GetByTimeRangeAsync(
+            dayStart - LookbackWindow,
+            dayEnd,
+            cancellationToken);
+
+        var ordered = events
+            .Where(e => e.Timestamp <= effectiveDayEnd)
+            .OrderBy(e => e.Timestamp)
+            .ToList();
+
+        var (appDurations, appEventCounts) = CalculateAppUsage(ordered, dayStart, effectiveDayEnd, isPastDay);
+        var idleTime = CalculateIdleTime(ordered, dayStart, effectiveDayEnd);
+        var activeTime = appDurations.Values.Aggregate(TimeSpan.Zero, (total, duration) => total + duration);
 
         var focusTime = appDurations
             .Where(pair => ProductiveApps.Contains(pair.Key))
@@ -45,13 +59,13 @@ public sealed class StatisticsService : IStatisticsService
             {
                 Application = pair.Key,
                 Duration = pair.Value,
-                EventCount = events.Count(e =>
-                    e.Type == EventType.WindowChanged &&
-                    e.Payload.Get("application") == pair.Key)
+                EventCount = appEventCounts.GetValueOrDefault(pair.Key)
             })
             .ToList();
 
-        var goalAlignment = focusTime.TotalMinutes / Math.Max(activeTime.TotalMinutes, 1) * 100;
+        var goalAlignment = activeTime > TimeSpan.Zero
+            ? focusTime.TotalSeconds / activeTime.TotalSeconds * 100
+            : 0;
 
         return new DailySummary
         {
@@ -92,48 +106,131 @@ public sealed class StatisticsService : IStatisticsService
         };
     }
 
-    private static Dictionary<string, TimeSpan> CalculateAppDurations(IReadOnlyList<ActivityEvent> events)
+    private static (Dictionary<string, TimeSpan> Durations, Dictionary<string, int> EventCounts) CalculateAppUsage(
+        IReadOnlyList<ActivityEvent> ordered,
+        DateTimeOffset dayStart,
+        DateTimeOffset effectiveDayEnd,
+        bool isPastDay)
     {
         var durations = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);
-        var windowEvents = events
-            .Where(e => e.Type == EventType.WindowChanged)
-            .OrderBy(e => e.Timestamp)
-            .ToList();
+        var eventCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        for (var i = 0; i < windowEvents.Count; i++)
+        if (effectiveDayEnd <= dayStart)
         {
-            var current = windowEvents[i];
-            var app = current.Payload.Get("application") ?? "Unknown";
-            var end = i + 1 < windowEvents.Count
-                ? windowEvents[i + 1].Timestamp
-                : current.Timestamp.AddMinutes(5);
-
-            var duration = end - current.Timestamp;
-            durations[app] = durations.GetValueOrDefault(app) + duration;
+            return (durations, eventCounts);
         }
 
-        return durations;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var current = ordered[i];
+            if (current.Type != EventType.WindowChanged || current.Timestamp >= effectiveDayEnd)
+            {
+                continue;
+            }
+
+            var periodEnd = FindWindowPeriodEnd(ordered, i, effectiveDayEnd, isPastDay);
+            var duration = ClipDuration(current.Timestamp, periodEnd, dayStart, effectiveDayEnd);
+            if (duration <= TimeSpan.Zero)
+            {
+                continue;
+            }
+
+            var app = current.Payload.Get("application") ?? "Unknown";
+            durations[app] = durations.GetValueOrDefault(app) + duration;
+            eventCounts[app] = eventCounts.GetValueOrDefault(app) + 1;
+        }
+
+        return (durations, eventCounts);
     }
 
-    private static TimeSpan CalculateIdleTime(IReadOnlyList<ActivityEvent> events)
+    private static DateTimeOffset FindWindowPeriodEnd(
+        IReadOnlyList<ActivityEvent> ordered,
+        int index,
+        DateTimeOffset effectiveDayEnd,
+        bool isPastDay)
     {
+        var current = ordered[index];
+
+        for (var j = index + 1; j < ordered.Count; j++)
+        {
+            var next = ordered[j];
+            if (next.Type is EventType.WindowChanged or EventType.IdleStarted ||
+                IsDifferentSession(current.SessionId, next.SessionId))
+            {
+                return next.Timestamp < effectiveDayEnd ? next.Timestamp : effectiveDayEnd;
+            }
+        }
+
+        if (isPastDay)
+        {
+            var capped = current.Timestamp + TrailingWindowCap;
+            return capped < effectiveDayEnd ? capped : effectiveDayEnd;
+        }
+
+        return effectiveDayEnd;
+    }
+
+    private static TimeSpan CalculateIdleTime(
+        IReadOnlyList<ActivityEvent> ordered,
+        DateTimeOffset dayStart,
+        DateTimeOffset effectiveDayEnd)
+    {
+        if (effectiveDayEnd <= dayStart)
+        {
+            return TimeSpan.Zero;
+        }
+
         var idleTime = TimeSpan.Zero;
         DateTimeOffset? idleStart = null;
+        Guid? idleSessionId = null;
 
-        foreach (var activityEvent in events.OrderBy(e => e.Timestamp))
+        foreach (var activityEvent in ordered)
         {
+            if (idleStart.HasValue && IsDifferentSession(idleSessionId, activityEvent.SessionId))
+            {
+                idleTime += ClipDuration(idleStart.Value, activityEvent.Timestamp, dayStart, effectiveDayEnd);
+                idleStart = null;
+                idleSessionId = null;
+            }
+
             if (activityEvent.Type == EventType.IdleStarted)
             {
-                idleStart = activityEvent.Timestamp;
+                if (!idleStart.HasValue)
+                {
+                    idleStart = activityEvent.Timestamp;
+                    idleSessionId = activityEvent.SessionId;
+                }
             }
-            else if (activityEvent.Type == EventType.IdleEnded && idleStart.HasValue)
+            else if (activityEvent.Type is EventType.IdleEnded or EventType.WindowChanged && idleStart.HasValue)
             {
-                idleTime += activityEvent.Timestamp - idleStart.Value;
+                idleTime += ClipDuration(idleStart.Value, activityEvent.Timestamp, dayStart, effectiveDayEnd);
                 idleStart = null;
+                idleSessionId = null;
             }
+        }
+
+        if (idleStart.HasValue)
+        {
+            idleTime += ClipDuration(idleStart.Value, effectiveDayEnd, dayStart, effectiveDayEnd);
         }
 
         return idleTime;
+    }
+
+    private static bool IsDifferentSession(Guid? currentSessionId, Guid? nextSessionId) =>
+        currentSessionId.HasValue &&
+        nextSessionId.HasValue &&
+        currentSessionId.Value != nextSessionId.Value;
+
+    private static TimeSpan ClipDuration(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        DateTimeOffset rangeStart,
+        DateTimeOffset rangeEnd)
+    {
+        var start = periodStart > rangeStart ? periodStart : rangeStart;
+        var end = periodEnd < rangeEnd ? periodEnd : rangeEnd;
+        return end > start ? end - start : TimeSpan.Zero;
     }
 
     private static IReadOnlyList<string> BuildHighlights(

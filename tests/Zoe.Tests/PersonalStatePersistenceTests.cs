@@ -140,7 +140,8 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
             .GetRelevantMemoriesAsync();
 
         Assert.Contains(memories, memory => memory.Category == "DistractionPattern");
-        Assert.Contains(memories, memory => memory.Summary.Contains("chrome", StringComparison.OrdinalIgnoreCase));
+        // Reddit in a browser matches a seeded title rule, so the site is named rather than the browser.
+        Assert.Contains(memories, memory => memory.Summary.Contains("reddit", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -199,7 +200,7 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
-        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddActivityClassifierForTests();
         services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IMemoryService, MemoryService>();
         return services.BuildServiceProvider();

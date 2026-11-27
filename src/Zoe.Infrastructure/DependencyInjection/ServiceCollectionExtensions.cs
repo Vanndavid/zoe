@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
+using Zoe.Application.Services.ActivityRules;
 using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
 using Zoe.Infrastructure.Persistence;
@@ -42,7 +43,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IReflectionRepository, SqliteReflectionRepository>();
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
-        services.TryAddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddSingleton<IClassificationRuleRepository, SqliteClassificationRuleRepository>();
+        services.AddSingleton<ActivityClassifier>();
+        services.AddSingleton<IActivityClassifier>(provider => provider.GetRequiredService<ActivityClassifier>());
+        services.AddSingleton<ISpanLabeler>(provider => provider.GetRequiredService<ActivityClassifier>());
+        services.AddSingleton<IActivityRuleService, ActivityRuleService>();
         services.AddSingleton<IPrivacyRuleRepository, SqlitePrivacyRuleRepository>();
         services.AddSingleton<IOutboundLogRepository, SqliteOutboundLogRepository>();
         services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
@@ -154,6 +159,13 @@ public static class ServiceCollectionExtensions
         await dbContext.OutboundLog
             .Where(entry => entry.At < cutoff)
             .ExecuteDeleteAsync();
+
+        // Loads the activity rules (seeding the defaults on first run) before anything labels spans.
+        var classifier = scope.ServiceProvider.GetService<IActivityClassifier>();
+        if (classifier is not null)
+        {
+            await classifier.WarmUpAsync();
+        }
     }
 
     private static async Task AdoptLegacyDatabaseIfNeededAsync(ZoeDbContext dbContext)

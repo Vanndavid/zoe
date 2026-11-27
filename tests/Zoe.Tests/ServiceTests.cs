@@ -31,7 +31,7 @@ public class ContextServiceTests : IAsyncLifetime
         services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={_databasePath}"));
         services.AddScoped<IEventStore, EventStoreRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
-        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddActivityClassifierForTests();
         services.AddScoped<ISpanService, SpanService>();
         services.AddSingleton<IGoalRepository, SqliteGoalRepository>();
         services.AddScoped<IContextService, ContextService>();
@@ -102,6 +102,74 @@ public class ContextServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetCurrentContextAsync_UnknownBrowserPage_IsUnclassifiedNotADistraction()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
+
+        await eventStore.AppendAsync(BrowserEvent("chrome", "Research notes", _clock.GetUtcNow().AddMinutes(-10)));
+
+        var context = await contextService.GetCurrentContextAsync();
+
+        Assert.Equal(ActivityCategory.Unclassified, context.ActiveCategory);
+        Assert.Equal("Medium", context.FocusLevel);
+        Assert.Equal(60, context.GoalAlignmentPercent);
+        Assert.Null(context.TimeSinceLastDistraction);
+    }
+
+    [Fact]
+    public async Task GetCurrentContextAsync_BrowserOnAWorkSite_IsAligned()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
+
+        await eventStore.AppendAsync(BrowserEvent("msedge", "Pull requests · GitHub", _clock.GetUtcNow().AddMinutes(-25)));
+
+        var context = await contextService.GetCurrentContextAsync();
+
+        Assert.Equal(ActivityCategory.Work, context.ActiveCategory);
+        Assert.Equal("High", context.FocusLevel);
+        Assert.Equal(90, context.GoalAlignmentPercent);
+    }
+
+    [Fact]
+    public async Task GetCurrentContextAsync_DistractionCategory_IsLowFocusAndARecentDistraction()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var contextService = scope.ServiceProvider.GetRequiredService<IContextService>();
+
+        await eventStore.AppendAsync(BrowserEvent("Discord", "general", _clock.GetUtcNow().AddMinutes(-30)));
+        await eventStore.AppendAsync(BrowserEvent("Code", "main.cs", _clock.GetUtcNow().AddMinutes(-10)));
+
+        var context = await contextService.GetCurrentContextAsync();
+
+        Assert.Equal(ActivityCategory.Work, context.ActiveCategory);
+        Assert.Equal(TimeSpan.FromMinutes(10), context.TimeSinceLastDistraction);
+
+        await eventStore.AppendAsync(BrowserEvent("Steam", "Store", _clock.GetUtcNow().AddMinutes(-1)));
+        var distracted = await contextService.GetCurrentContextAsync();
+
+        Assert.Equal(ActivityCategory.Distraction, distracted.ActiveCategory);
+        Assert.Equal("Low", distracted.FocusLevel);
+        Assert.Equal(30, distracted.GoalAlignmentPercent);
+        Assert.Equal(TimeSpan.Zero, distracted.TimeSinceLastDistraction);
+    }
+
+    private static ActivityEvent BrowserEvent(string application, string title, DateTimeOffset timestamp) =>
+        ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = application,
+                ["windowTitle"] = title
+            }),
+            timestamp: timestamp);
+
+    [Fact]
     public async Task GetCurrentContextAsync_StaysIdleAfterInterventionEvent()
     {
         using var scope = _serviceProvider.CreateScope();
@@ -132,22 +200,62 @@ public class ContextServiceTests : IAsyncLifetime
 public class RuleEngineTests
 {
     [Fact]
-    public void Evaluate_IncreasesDistractionScoreForDistractionApp()
+    public void Evaluate_DistractionActivity_FiresWhenTheCurrentSpanIsADistraction()
     {
         var engine = new RuleEngine();
         var context = new Context
         {
-            ActiveApplication = "chrome",
+            CurrentActivity = "Steam",
+            ActiveApplication = "Steam",
+            ActiveCategory = ActivityCategory.Distraction,
             GoalAlignmentPercent = 30,
             FocusLevel = "Low",
             RiskLevel = "High",
-            Evidence = ["Active application: chrome"]
+            Evidence = ["Active application: Steam"]
         };
 
         var result = engine.Evaluate(context, new UserSettings());
 
         Assert.True(result.DistractionScore >= 40);
-        Assert.Contains("DistractionAppDetected", result.TriggeredRules);
+        Assert.Contains("DistractionActivity", result.TriggeredRules);
+        Assert.Contains("Distracting activity: Steam", result.Evidence);
+    }
+
+    [Theory]
+    [InlineData(ActivityCategory.Work)]
+    [InlineData(ActivityCategory.Leisure)]
+    [InlineData(ActivityCategory.Unclassified)]
+    public void Evaluate_DistractionActivity_DoesNotFireForOtherCategories(ActivityCategory category)
+    {
+        var engine = new RuleEngine();
+        var context = new Context
+        {
+            ActiveApplication = "chrome",
+            ActiveCategory = category,
+            GoalAlignmentPercent = 60,
+            Evidence = []
+        };
+
+        var result = engine.Evaluate(context, new UserSettings());
+
+        Assert.DoesNotContain("DistractionActivity", result.TriggeredRules);
+    }
+
+    [Fact]
+    public void Evaluate_DistractionActivity_UsesThePrivacyFilteredActivityInEvidence()
+    {
+        var engine = new RuleEngine();
+        var context = new Context
+        {
+            CurrentActivity = "(private)",
+            ActiveApplication = "SecretApp",
+            ActiveCategory = ActivityCategory.Distraction,
+            Evidence = []
+        };
+
+        var result = engine.Evaluate(context, new UserSettings());
+
+        Assert.DoesNotContain(result.Evidence, line => line.Contains("SecretApp", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -446,7 +554,7 @@ public class MemoryServiceTests : IAsyncLifetime
         services.AddDbContextFactory<ZoeDbContext>(options => options.UseSqlite($"Data Source={_databasePath}"));
         services.AddScoped<IEventStore, EventStoreRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
-        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddActivityClassifierForTests();
         services.AddScoped<ISpanService, SpanService>();
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
         services.AddScoped<IMemoryService, MemoryService>();
@@ -485,7 +593,39 @@ public class MemoryServiceTests : IAsyncLifetime
         await memoryService.ExtractMemoriesFromHistoryAsync();
         var memories = await memoryService.GetRelevantMemoriesAsync();
 
-        Assert.Contains(memories, m => m.Category == "DistractionPattern");
+        // Reddit in a browser is a Distraction by a title rule, so the pattern names the site.
+        var pattern = Assert.Single(memories, m => m.Category == "DistractionPattern");
+        Assert.StartsWith("Frequent distraction: reddit", pattern.Summary);
+        Assert.Contains(memories, m => m.Category == "RecurringExcuse" && m.Summary.Contains("reddit"));
+    }
+
+    [Fact]
+    public async Task ExtractMemoriesFromHistoryAsync_NamesTheAppForAppRulesAndIgnoresUnclassifiedBrowsing()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var memoryService = scope.ServiceProvider.GetRequiredService<IMemoryService>();
+        var baseTime = _clock.GetUtcNow().AddMinutes(-60);
+
+        for (var i = 0; i < 4; i++)
+        {
+            await eventStore.AppendAsync(ActivityEvent.Create(
+                EventType.WindowChanged,
+                "WindowMonitor",
+                EventPayload.FromDictionary(new Dictionary<string, string>
+                {
+                    ["application"] = i % 2 == 0 ? "Steam" : "chrome",
+                    ["windowTitle"] = i % 2 == 0 ? "Library" : "Weather forecast"
+                }),
+                timestamp: baseTime.AddMinutes(i * 10)));
+        }
+
+        await memoryService.ExtractMemoriesFromHistoryAsync();
+        var memories = await memoryService.GetRelevantMemoriesAsync();
+
+        var pattern = Assert.Single(memories, m => m.Category == "DistractionPattern");
+        Assert.StartsWith("Frequent distraction: Steam", pattern.Summary);
+        Assert.DoesNotContain(memories, m => m.Category == "RecurringExcuse");
     }
 
     [Fact]
@@ -561,7 +701,7 @@ public class StatisticsServiceTests : IAsyncLifetime
         services.AddSingleton<TimeProvider>(_clock);
         services.AddScoped<IEventStore, EventStoreRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
-        services.AddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddActivityClassifierForTests();
         services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IStatisticsService, StatisticsService>();
 
@@ -597,6 +737,38 @@ public class StatisticsServiceTests : IAsyncLifetime
         Assert.Equal(TimeSpan.FromMinutes(30), summary.TotalIdleTime);
         Assert.Equal(66.7, summary.GoalAlignmentPercent);
     }
+
+    [Fact]
+    public async Task GetDailySummaryAsync_FocusComesFromCategories_SoOnlyWorkPagesInABrowserCount()
+    {
+        var day = new DateOnly(2026, 3, 10);
+        _clock.SetUtcNow(LocalDay.At(day.AddDays(1), new TimeOnly(10, 0), _zone));
+        var session = Guid.NewGuid();
+
+        await SeedAsync(
+            TitledWindowEvent("chrome", "Pull requests · GitHub", LocalDay.At(day, new TimeOnly(9, 0), _zone), session),
+            TitledWindowEvent("chrome", "Online shopping", LocalDay.At(day, new TimeOnly(10, 0), _zone), session),
+            TitledWindowEvent("chrome", "Videos - YouTube", LocalDay.At(day, new TimeOnly(11, 0), _zone), session),
+            TitledWindowEvent("Spotify", "Playlist", LocalDay.At(day, new TimeOnly(11, 30), _zone), session),
+            MonitoringStoppedEvent(LocalDay.At(day, new TimeOnly(12, 0), _zone), session));
+
+        var summary = await GetDailySummaryAsync(day);
+
+        Assert.Equal(TimeSpan.FromHours(3), summary.TotalActiveTime);
+        Assert.Equal(TimeSpan.FromHours(1), summary.FocusTime);
+    }
+
+    private static ActivityEvent TitledWindowEvent(string application, string title, DateTimeOffset timestamp, Guid sessionId) =>
+        ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = application,
+                ["windowTitle"] = title
+            }),
+            sessionId: sessionId,
+            timestamp: timestamp);
 
     [Fact]
     public async Task GetDailySummaryAsync_DayCrossingLocalMidnight_UsesLocalDayAndClipsCarryover()

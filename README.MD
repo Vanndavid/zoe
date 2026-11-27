@@ -66,6 +66,10 @@ Data, logs, and backups live under `%LOCALAPPDATA%\Zoe` (overrideable with `ZOE_
 
 While monitoring is running, Zoe checks every minute whether to intervene and shows a Windows toast when it does. It stays quiet while you are idle, outside work hours (default 09:00–17:00), during deep work, and for 15 minutes after each intervention (max 3 per hour). The check interval is `Coaching:EvaluationIntervalSeconds` in `src/Zoe.UI/appsettings.json`.
 
+## Activity rules
+
+One classifier decides what each activity is (Work, Learning, Admin, Communication, Leisure, Distraction or Unclassified) and, optionally, which goal it serves. It reads the rules under **Settings → Activity rules**: each matches an app's process name, a window-title substring (or a regular expression after `re:`), or both. They're tried from the top and the first match wins. Zoe starts with rules for common developer tools, games and chat apps, and treats a browser as Work only on GitHub, Stack Overflow or docs pages, and as a Distraction on Reddit or YouTube. Anything else stays Unclassified instead of counting against you. Focus time, goal alignment, nudges and memories all use these categories, and editing a rule relabels the last 30 days.
+
 ## Claude
 
 Zoe writes its coaching text with Claude (`claude-opus-5-5` by default; change it with `Claude:Model` in `src/Zoe.UI/appsettings.json`). Paste an Anthropic API key under **Settings → Claude** and use **Test connection** to check it. The key is kept in Windows Credential Manager as `Zoe/anthropic-api-key`, never in the database. For development on any OS, the `ANTHROPIC_API_KEY` environment variable overrides the saved key.

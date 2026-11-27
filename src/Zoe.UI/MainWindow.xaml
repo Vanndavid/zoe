@@ -172,6 +172,46 @@
 
                         <Separator Margin="0,16"/>
 
+                        <TextBlock Text="Activity rules" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Text="Rules are tried from the top and the first match decides the category. App is the exact process name; the title matches as text, or as a regular expression after &quot;re:&quot;."
+                                   Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ListView ItemsSource="{Binding ActivityRules.Rules}"
+                                  SelectedItem="{Binding ActivityRules.SelectedRule}"
+                                  SelectionMode="Single"
+                                  Height="180">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="#" DisplayMemberBinding="{Binding Position}" Width="36"/>
+                                    <GridViewColumn Header="App" DisplayMemberBinding="{Binding App}" Width="130"/>
+                                    <GridViewColumn Header="Title" DisplayMemberBinding="{Binding Title}" Width="180"/>
+                                    <GridViewColumn Header="Category" DisplayMemberBinding="{Binding Category}" Width="100"/>
+                                    <GridViewColumn Header="Goal" DisplayMemberBinding="{Binding Goal}" Width="140"/>
+                                    <GridViewColumn Header="Source" DisplayMemberBinding="{Binding Source}" Width="70"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock Text="App" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding ActivityRules.EditApp, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,12,4" Padding="4,2"/>
+                            <TextBlock Text="Title" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding ActivityRules.EditTitle, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="0,0,12,4" Padding="4,2"/>
+                            <TextBlock Text="Category" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding ActivityRules.Categories}" SelectedItem="{Binding ActivityRules.EditCategory}" Width="110" Margin="0,0,12,4"/>
+                            <TextBlock Text="Goal" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding ActivityRules.GoalOptions}" SelectedItem="{Binding ActivityRules.EditGoal}" Width="150" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button Content="New" Command="{Binding ActivityRules.NewRuleCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                            <Button Content="Add" Command="{Binding ActivityRules.AddRuleCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                            <Button Content="Save changes" Command="{Binding ActivityRules.UpdateRuleCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                            <Button Content="Delete" Command="{Binding ActivityRules.DeleteRuleCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                            <Button Content="Move up" Command="{Binding ActivityRules.MoveUpCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                            <Button Content="Move down" Command="{Binding ActivityRules.MoveDownCommand}" Padding="12,4" Margin="0,0,8,4"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding ActivityRules.StatusText}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"/>
+
+                        <Separator Margin="0,16"/>
+
                         <TextBlock Text="Claude" FontWeight="Bold" Margin="0,0,0,8"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="Anthropic API key" VerticalAlignment="Center" Margin="0,0,8,0"/>

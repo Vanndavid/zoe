@@ -33,6 +33,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<OutboundLogEntry> OutboundLog => Set<OutboundLogEntry>();
 
+    public DbSet<ClassificationRule> ClassificationRules => Set<ClassificationRule>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -199,6 +201,18 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(entry => entry.StablePrefix).IsRequired();
             entity.Property(entry => entry.Prompt).IsRequired();
             entity.HasIndex(entry => entry.At);
+        });
+
+        modelBuilder.Entity<ClassificationRule>(entity =>
+        {
+            entity.ToTable("ClassificationRules");
+            entity.HasKey(rule => rule.Id);
+            entity.Property(rule => rule.AppPattern).HasMaxLength(256);
+            entity.Property(rule => rule.TitlePattern).HasMaxLength(512);
+            entity.Property(rule => rule.Category).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(rule => rule.Source).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(rule => rule.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(rule => rule.Order);
         });
     }
 }

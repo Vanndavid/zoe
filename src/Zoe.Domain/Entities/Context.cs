@@ -1,3 +1,5 @@
+using Zoe.Domain.Enums;
+
 namespace Zoe.Domain.Entities;
 
 public sealed class Context
@@ -19,6 +21,9 @@ public sealed class Context
     public string? ActiveApplication { get; init; }
 
     public string? ActiveWindowTitle { get; init; }
+
+    // What the activity classifier made of the current activity; null when idle or unknown.
+    public ActivityCategory? ActiveCategory { get; init; }
 
     public TimeSpan? TimeSinceLastDistraction { get; init; }
 

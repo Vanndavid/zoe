@@ -6,11 +6,6 @@ namespace Zoe.Application.Services;
 
 public sealed class RuleEngine : IRuleEngine
 {
-    private static readonly HashSet<string> DistractionApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "chrome", "msedge", "firefox", "Discord", "Steam"
-    };
-
     private readonly TimeProvider _timeProvider;
 
     public RuleEngine(TimeProvider? timeProvider = null)
@@ -25,12 +20,11 @@ public sealed class RuleEngine : IRuleEngine
         var evidence = new List<string>(context.Evidence);
         var suppress = false;
 
-        if (context.ActiveApplication is not null &&
-            DistractionApps.Contains(context.ActiveApplication))
+        if (context.ActiveCategory == ActivityCategory.Distraction)
         {
             distractionScore += 40;
-            triggeredRules.Add("DistractionAppDetected");
-            evidence.Add($"Distraction app active: {context.ActiveApplication}");
+            triggeredRules.Add("DistractionActivity");
+            evidence.Add($"Distracting activity: {context.CurrentActivity}");
         }
 
         if (context.GoalAlignmentPercent < 50)

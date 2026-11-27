@@ -87,6 +87,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<SettingsViewModel>();
+                    services.AddSingleton<ActivityRulesViewModel>();
                 })
                 .Build();
 

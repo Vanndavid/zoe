@@ -8,11 +8,6 @@ public sealed class StatisticsService : IStatisticsService
 {
     private readonly ISpanService _spanService;
 
-    private static readonly HashSet<string> ProductiveApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "devenv", "Code", "cursor", "WindowsTerminal", "powershell", "cmd"
-    };
-
     public StatisticsService(ISpanService spanService)
     {
         _spanService = spanService;
@@ -64,6 +59,7 @@ public sealed class StatisticsService : IStatisticsService
         var appDurations = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);
         var appSpanCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var idleTime = TimeSpan.Zero;
+        var focusTime = TimeSpan.Zero;
 
         foreach (var span in spans)
         {
@@ -81,12 +77,15 @@ public sealed class StatisticsService : IStatisticsService
             var app = string.IsNullOrWhiteSpace(span.Application) ? "Unknown" : span.Application;
             appDurations[app] = appDurations.GetValueOrDefault(app) + span.Duration;
             appSpanCounts[app] = appSpanCounts.GetValueOrDefault(app) + 1;
+
+            // Focus time is time in aligned categories, as labelled by the activity classifier.
+            if (ActivityCategories.IsAligned(ActivityCategories.Of(span)))
+            {
+                focusTime += span.Duration;
+            }
         }
 
         var activeTime = appDurations.Values.Aggregate(TimeSpan.Zero, (total, duration) => total + duration);
-        var focusTime = appDurations
-            .Where(pair => ProductiveApps.Contains(pair.Key))
-            .Aggregate(TimeSpan.Zero, (total, pair) => total + pair.Value);
 
         var topApps = appDurations
             .OrderByDescending(pair => pair.Value)

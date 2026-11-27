@@ -1,4 +1,5 @@
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services.ActivityRules;
 using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
@@ -7,22 +8,25 @@ namespace Zoe.Application.Services;
 
 public sealed class MemoryService : IMemoryService
 {
+    private const int RecurringSiteThreshold = 3;
+
     private readonly ISpanService _spanService;
     private readonly IMemoryRepository _memoryRepository;
+    private readonly IActivityClassifier _classifier;
+    private readonly IClassificationRuleRepository _ruleRepository;
     private readonly TimeProvider _clock;
-
-    private static readonly HashSet<string> DistractionApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "chrome", "msedge", "firefox", "Discord", "Steam"
-    };
 
     public MemoryService(
         ISpanService spanService,
         IMemoryRepository memoryRepository,
+        IActivityClassifier classifier,
+        IClassificationRuleRepository ruleRepository,
         TimeProvider? clock = null)
     {
         _spanService = spanService;
         _memoryRepository = memoryRepository;
+        _classifier = classifier;
+        _ruleRepository = ruleRepository;
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -36,9 +40,46 @@ public sealed class MemoryService : IMemoryService
         var today = LocalDay.Today(_clock);
         var spans = await _spanService.GetSpansAsync(today.AddDays(-6), today, cancellationToken);
 
+        var distractions = await DescribeDistractionsAsync(spans, cancellationToken);
+
         await ExtractProductiveHoursAsync(spans, cancellationToken);
-        await ExtractDistractionPatternsAsync(spans, cancellationToken);
-        await ExtractRecurringExcusesAsync(spans, cancellationToken);
+        await ExtractDistractionPatternsAsync(distractions, cancellationToken);
+        await ExtractRecurringExcusesAsync(distractions, cancellationToken);
+    }
+
+    // Each Distraction span with what pulled the user away: the site when a title rule matched it
+    // (for example "youtube" in a browser), otherwise the app.
+    private async Task<IReadOnlyList<DistractionSpan>> DescribeDistractionsAsync(
+        IReadOnlyList<ActivitySpan> spans,
+        CancellationToken cancellationToken)
+    {
+        var distractionSpans = spans
+            .Where(span => span.Kind == SpanKind.Active &&
+                           span.Application is not null &&
+                           ActivityCategories.Of(span) == ActivityCategory.Distraction)
+            .ToList();
+
+        if (distractionSpans.Count == 0)
+        {
+            return [];
+        }
+
+        var rulesById = (await _ruleRepository.GetAllAsync(cancellationToken)).ToDictionary(rule => rule.Id);
+
+        return distractionSpans
+            .Select(span =>
+            {
+                var ruleId = _classifier.Classify(span.Application!, span.WindowTitle).RuleId;
+                var site = ruleId is { } id &&
+                           rulesById.TryGetValue(id, out var rule) &&
+                           !string.IsNullOrWhiteSpace(rule.TitlePattern) &&
+                           !rule.TitlePattern.StartsWith(ActivityClassifier.RegexPrefix, StringComparison.OrdinalIgnoreCase)
+                    ? rule.TitlePattern.Trim()
+                    : null;
+
+                return new DistractionSpan(span, site ?? span.Application!, IsSite: site is not null);
+            })
+            .ToList();
     }
 
     private async Task ExtractProductiveHoursAsync(
@@ -82,65 +123,61 @@ public sealed class MemoryService : IMemoryService
     }
 
     private async Task ExtractDistractionPatternsAsync(
-        IReadOnlyList<ActivitySpan> spans,
+        IReadOnlyList<DistractionSpan> distractions,
         CancellationToken cancellationToken)
     {
-        var topDistraction = spans
-            .Where(span => span.Kind == SpanKind.Active &&
-                           span.Application is not null &&
-                           DistractionApps.Contains(span.Application))
-            .GroupBy(span => span.Application!, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new
-            {
-                Application = group.First().Application!,
-                TotalDuration = group.Aggregate(TimeSpan.Zero, (total, span) => total + span.Duration),
-                Count = group.Count()
-            })
-            .OrderByDescending(entry => entry.TotalDuration)
-            .ThenByDescending(entry => entry.Count)
-            .FirstOrDefault();
-
-        if (topDistraction is null)
+        if (distractions.Count == 0)
         {
             return;
         }
+
+        var topDistraction = Rank(distractions).First();
 
         await _memoryRepository.ReplaceByCategoryAsync(
             "DistractionPattern",
             new Memory
             {
                 Category = "DistractionPattern",
-                Summary = $"Frequent distraction: {topDistraction.Application} ({topDistraction.TotalDuration.TotalMinutes:F0} min across {topDistraction.Count} spans this week)",
+                Summary = $"Frequent distraction: {topDistraction.Source} ({topDistraction.TotalDuration.TotalMinutes:F0} min across {topDistraction.Count} spans this week)",
                 RelevanceScore = 0.9
             },
             cancellationToken);
     }
 
     private async Task ExtractRecurringExcusesAsync(
-        IReadOnlyList<ActivitySpan> spans,
+        IReadOnlyList<DistractionSpan> distractions,
         CancellationToken cancellationToken)
     {
-        var count = spans
-            .Where(span => span.Kind == SpanKind.Active)
-            .Select(span => span.WindowTitle ?? string.Empty)
-            .Count(title => title.Contains("reddit", StringComparison.OrdinalIgnoreCase) ||
-                            title.Contains("youtube", StringComparison.OrdinalIgnoreCase));
-
-        if (count < 3)
+        var sites = distractions.Where(distraction => distraction.IsSite).ToList();
+        if (sites.Count < RecurringSiteThreshold)
         {
             return;
         }
 
+        var topSite = Rank(sites).First();
         await _memoryRepository.ReplaceByCategoryAsync(
             "RecurringExcuse",
             new Memory
             {
                 Category = "RecurringExcuse",
-                Summary = "Social media and entertainment browsing recurs during work hours",
+                Summary = $"Distracting websites come up again and again this week, {topSite.Source} most of all",
                 RelevanceScore = 0.85
             },
             cancellationToken);
     }
+
+    private static IEnumerable<(string Source, TimeSpan TotalDuration, int Count)> Rank(
+        IEnumerable<DistractionSpan> distractions) =>
+        distractions
+            .GroupBy(distraction => distraction.Source, StringComparer.OrdinalIgnoreCase)
+            .Select(group => (
+                Source: group.First().Source,
+                TotalDuration: group.Aggregate(TimeSpan.Zero, (total, item) => total + item.Span.Duration),
+                Count: group.Count()))
+            .OrderByDescending(entry => entry.TotalDuration)
+            .ThenByDescending(entry => entry.Count);
+
+    private sealed record DistractionSpan(ActivitySpan Span, string Source, bool IsSite);
 
     private static void AccumulateLocalMinutesByHour(
         DateTimeOffset start,

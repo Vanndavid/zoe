@@ -15,16 +15,6 @@ public sealed class ContextService : IContextService
     private readonly IPrivacyFilter _privacyFilter;
     private readonly TimeProvider _clock;
 
-    private static readonly HashSet<string> ProductiveApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "devenv", "Code", "cursor", "WindowsTerminal", "powershell", "cmd", "notepad++"
-    };
-
-    private static readonly HashSet<string> DistractionApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "chrome", "msedge", "firefox", "Discord", "Steam", "Spotify"
-    };
-
     public ContextService(
         ISpanService spanService,
         IGoalRepository goalRepository,
@@ -58,8 +48,11 @@ public sealed class ContextService : IContextService
         var activeApp = liveSpan?.Kind == SpanKind.Active ? liveSpan.Application : null;
         var windowTitle = liveSpan?.Kind == SpanKind.Active ? liveSpan.WindowTitle : null;
 
-        var focusLevel = DetermineFocusLevel(activeApp, isIdle, liveSpan);
-        var goalAlignment = CalculateGoalAlignment(activeApp, windowTitle, activeGoals);
+        // Spans carry the activity classifier's category, so this agrees with stats and the timeline.
+        ActivityCategory? category = liveSpan?.Kind == SpanKind.Active ? ActivityCategories.Of(liveSpan) : null;
+
+        var focusLevel = DetermineFocusLevel(category, isIdle, liveSpan);
+        var goalAlignment = CalculateGoalAlignment(activeApp, category, activeGoals);
         var risk = goalAlignment < 50 ? "High" : goalAlignment < 75 ? "Medium" : "Low";
         var state = isIdle ? "Idle" : focusLevel == "High" ? "Deep Work" : "Active";
 
@@ -83,13 +76,14 @@ public sealed class ContextService : IContextService
             EstimatedState = state,
             ActiveApplication = activeApp,
             ActiveWindowTitle = windowTitle,
+            ActiveCategory = category,
             TimeSinceLastDistraction = lastDistraction,
             Evidence = evidence
         };
     }
 
     private static string DetermineFocusLevel(
-        string? activeApp,
+        ActivityCategory? category,
         bool isIdle,
         ActivitySpan? liveSpan)
     {
@@ -98,50 +92,37 @@ public sealed class ContextService : IContextService
             return "Low";
         }
 
-        if (activeApp is not null && ProductiveApps.Contains(activeApp))
+        if (category is { } aligned && ActivityCategories.IsAligned(aligned))
         {
             return liveSpan is not null && liveSpan.Duration >= HighFocusThreshold
                 ? "High"
                 : "Medium";
         }
 
-        if (activeApp is not null && DistractionApps.Contains(activeApp))
-        {
-            return "Low";
-        }
-
-        return "Medium";
+        return category is ActivityCategory.Distraction or ActivityCategory.Leisure
+            ? "Low"
+            : "Medium";
     }
 
     private static double CalculateGoalAlignment(
         string? activeApp,
-        string? windowTitle,
+        ActivityCategory? category,
         IReadOnlyList<Goal> activeGoals)
     {
-        if (activeApp is null)
+        if (activeApp is null || category is null)
         {
             return 50;
         }
 
-        if (ProductiveApps.Contains(activeApp))
+        return category.Value switch
         {
-            return 90;
-        }
-
-        if (DistractionApps.Contains(activeApp))
-        {
-            var title = windowTitle ?? string.Empty;
-            if (title.Contains("github", StringComparison.OrdinalIgnoreCase) ||
-                title.Contains("stackoverflow", StringComparison.OrdinalIgnoreCase) ||
-                title.Contains("docs", StringComparison.OrdinalIgnoreCase))
-            {
-                return 75;
-            }
-
-            return 30;
-        }
-
-        return activeGoals.Count > 0 ? 60 : 50;
+            ActivityCategory.Work or ActivityCategory.Learning => 90,
+            ActivityCategory.Admin or ActivityCategory.Communication => 60,
+            ActivityCategory.Leisure => 40,
+            ActivityCategory.Distraction => 30,
+            // Unknown activity (for example an unrecognised web page) doesn't count against the user.
+            _ => activeGoals.Count > 0 ? 60 : 50
+        };
     }
 
     private static TimeSpan? FindLastDistractionTime(
@@ -153,8 +134,7 @@ public sealed class ContextService : IContextService
             .Where(s =>
                 s.Kind == SpanKind.Active &&
                 s.End >= lookbackStart &&
-                s.Application is not null &&
-                DistractionApps.Contains(s.Application))
+                ActivityCategories.Of(s) == ActivityCategory.Distraction)
             .OrderBy(s => s.End)
             .LastOrDefault();
 

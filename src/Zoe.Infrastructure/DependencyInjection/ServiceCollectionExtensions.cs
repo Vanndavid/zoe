@@ -43,6 +43,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
         services.TryAddSingleton<ISpanLabeler, NullSpanLabeler>();
+        services.AddSingleton<IPrivacyRuleRepository, SqlitePrivacyRuleRepository>();
+        services.AddSingleton<IOutboundLogRepository, SqliteOutboundLogRepository>();
+        services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
 
         services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IContextService, ContextService>();
@@ -136,6 +139,8 @@ public static class ServiceCollectionExtensions
     private const string BaselineMigrationId = "20261127062352_Baseline";
     private const string EfCoreProductVersion = "8.0.11";
 
+    private const int OutboundLogRetentionDays = 90;
+
     public static async Task MigrateZoeDatabaseAsync(this IServiceProvider serviceProvider)
     {
         using var scope = serviceProvider.CreateScope();
@@ -143,6 +148,12 @@ public static class ServiceCollectionExtensions
 
         await AdoptLegacyDatabaseIfNeededAsync(dbContext);
         await dbContext.Database.MigrateAsync();
+
+        var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+        var cutoff = timeProvider.GetUtcNow().AddDays(-OutboundLogRetentionDays);
+        await dbContext.OutboundLog
+            .Where(entry => entry.At < cutoff)
+            .ExecuteDeleteAsync();
     }
 
     private static async Task AdoptLegacyDatabaseIfNeededAsync(ZoeDbContext dbContext)

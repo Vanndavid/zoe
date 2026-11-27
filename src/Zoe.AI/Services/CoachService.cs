@@ -2,25 +2,43 @@ using Microsoft.Extensions.Logging;
 using Zoe.AI.Interfaces;
 using Zoe.AI.Prompts;
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 
 namespace Zoe.AI.Services;
 
 public sealed class RuleBasedLlmClient : ILlmClient
 {
-    public Task<string> CompleteAsync(
-        string systemPrompt,
-        string userPrompt,
-        CancellationToken cancellationToken = default)
+    public Task<LlmResponse> CompleteAsync(
+        LlmRequest request,
+        CancellationToken ct = default)
     {
         // Offline fallback when no API key is configured.
-        var response = userPrompt.Contains("weekly", StringComparison.OrdinalIgnoreCase)
-            ? "This week showed consistent focus periods with some distraction spikes. Your best days aligned with deep work blocks. Next week, try protecting your first 2 hours each morning for your highest-priority goal."
-            : userPrompt.Contains("reflection", StringComparison.OrdinalIgnoreCase)
-                ? "Today you maintained reasonable focus with identifiable distraction windows. Your productive apps dominated the timeline. Tomorrow, watch for early-afternoon drift and pre-commit to a 25-minute focus block after lunch."
-                : "Based on your current activity, you're drifting from your stated goals. The evidence shows lower alignment right now — consider switching back to your primary task.";
+        var response = request.Job switch
+        {
+            LlmJob.WeeklyReview =>
+                "This week showed consistent focus periods with some distraction spikes. Your best days aligned with deep work blocks. Next week, try protecting your first 2 hours each morning for your highest-priority goal.",
+            LlmJob.DailyReflection =>
+                "Today you maintained reasonable focus with identifiable distraction windows. Your productive apps dominated the timeline. Tomorrow, watch for early-afternoon drift and pre-commit to a 25-minute focus block after lunch.",
+            LlmJob.EveningReflection =>
+                "You wrapped up the day with clear focus stretches and a few detours. Take note of what pulled you off track and pick one concrete priority to start with tomorrow.",
+            LlmJob.MorningCheckIn =>
+                "Pick one concrete commitment that moves your top goal forward today, and protect the first block of work for it.",
+            LlmJob.CommitmentCheck =>
+                "Check in on your commitment for today — if it's slipping, shrink the next step to 15 minutes and start now.",
+            LlmJob.PeriodReview =>
+                "Over this period your strongest output came from uninterrupted focus blocks. Keep reducing context switching around your main priority.",
+            LlmJob.MemoryDistill =>
+                "Consistent morning focus blocks correlate with higher goal alignment; afternoon browser drift remains the primary distraction pattern.",
+            LlmJob.Chat =>
+                "Claude is currently offline, so I'm using fallback responses. Configure an API key in Settings to chat with Zoe live.",
+            LlmJob.ConnectionTest =>
+                "Offline fallback active (no Claude API client configured).",
+            _ =>
+                "Based on your current activity, you're drifting from your stated goals. The evidence shows lower alignment right now — consider switching back to your primary task."
+        };
 
-        return Task.FromResult(response);
+        return Task.FromResult(new LlmResponse(response, Usage: null, IsFallback: true));
     }
 }
 
@@ -33,6 +51,7 @@ public sealed class CoachService : ICoachService
     private readonly IMemoryService _memoryService;
     private readonly ISettingsRepository _settingsRepository;
     private readonly ILlmClient _llmClient;
+    private readonly IPrivacyFilter _privacyFilter;
     private readonly ILogger<CoachService> _logger;
 
     public CoachService(
@@ -43,7 +62,8 @@ public sealed class CoachService : ICoachService
         IMemoryService memoryService,
         ISettingsRepository settingsRepository,
         ILlmClient llmClient,
-        ILogger<CoachService> logger)
+        ILogger<CoachService> logger,
+        IPrivacyFilter? privacyFilter = null)
     {
         _contextService = contextService;
         _ruleEngine = ruleEngine;
@@ -53,6 +73,7 @@ public sealed class CoachService : ICoachService
         _settingsRepository = settingsRepository;
         _llmClient = llmClient;
         _logger = logger;
+        _privacyFilter = privacyFilter ?? PrivacyFilter.CreateDefault();
     }
 
     public async Task<Intervention?> EvaluateInterventionAsync(CancellationToken cancellationToken = default)
@@ -68,16 +89,19 @@ public sealed class CoachService : ICoachService
         }
 
         var memories = await _memoryService.GetRelevantMemoriesAsync(cancellationToken: cancellationToken);
-        var aiMessage = await _llmClient.CompleteAsync(
-            PromptBuilder.BuildCoachingSystemPrompt(settings),
-            PromptBuilder.BuildInterventionPrompt(context, ruleResult, memories),
+        var response = await _llmClient.CompleteAsync(
+            new LlmRequest(
+                LlmJob.Nudge,
+                LlmEffort.Low,
+                PromptBuilder.BuildCoachingSystemPrompt(settings),
+                PromptBuilder.BuildInterventionPrompt(context, ruleResult, memories, _privacyFilter)),
             cancellationToken);
 
         // Delivery (and recording it) is the caller's job — see IInterventionDeliveryService.
         var intervention = new Intervention
         {
             Action = decision.Action,
-            Message = aiMessage,
+            Message = response.Text,
             Evidence = decision.Evidence,
             Confidence = decision.Confidence,
             WasDelivered = false
@@ -94,10 +118,15 @@ public sealed class CoachService : ICoachService
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
         var summary = await _statisticsService.GetDailySummaryAsync(date, cancellationToken);
 
-        return await _llmClient.CompleteAsync(
-            PromptBuilder.BuildCoachingSystemPrompt(settings),
-            PromptBuilder.BuildDailyReflectionPrompt(summary, settings),
+        var response = await _llmClient.CompleteAsync(
+            new LlmRequest(
+                LlmJob.DailyReflection,
+                LlmEffort.Medium,
+                PromptBuilder.BuildCoachingSystemPrompt(settings),
+                PromptBuilder.BuildDailyReflectionPrompt(summary, settings, _privacyFilter)),
             cancellationToken);
+
+        return response.Text;
     }
 
     public async Task<string> GenerateWeeklyReviewAsync(
@@ -107,9 +136,14 @@ public sealed class CoachService : ICoachService
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
         var summary = await _statisticsService.GetWeeklySummaryAsync(weekStart, cancellationToken);
 
-        return await _llmClient.CompleteAsync(
-            PromptBuilder.BuildCoachingSystemPrompt(settings),
-            PromptBuilder.BuildWeeklyReviewPrompt(summary, settings),
+        var response = await _llmClient.CompleteAsync(
+            new LlmRequest(
+                LlmJob.WeeklyReview,
+                LlmEffort.High,
+                PromptBuilder.BuildCoachingSystemPrompt(settings),
+                PromptBuilder.BuildWeeklyReviewPrompt(summary, settings)),
             cancellationToken);
+
+        return response.Text;
     }
 }

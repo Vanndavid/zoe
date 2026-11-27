@@ -50,6 +50,8 @@ public partial class MainViewModel : ObservableObject
 
     public GoalsViewModel Goals { get; }
 
+    public SettingsViewModel Settings => _settingsViewModel;
+
     [ObservableProperty]
     private string _monitoringButtonText = "Start Monitoring";
 

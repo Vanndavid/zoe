@@ -12,6 +12,7 @@ public sealed class ContextService : IContextService
 
     private readonly ISpanService _spanService;
     private readonly IGoalRepository _goalRepository;
+    private readonly IPrivacyFilter _privacyFilter;
     private readonly TimeProvider _clock;
 
     private static readonly HashSet<string> ProductiveApps = new(StringComparer.OrdinalIgnoreCase)
@@ -27,10 +28,12 @@ public sealed class ContextService : IContextService
     public ContextService(
         ISpanService spanService,
         IGoalRepository goalRepository,
+        IPrivacyFilter? privacyFilter = null,
         TimeProvider? clock = null)
     {
         _spanService = spanService;
         _goalRepository = goalRepository;
+        _privacyFilter = privacyFilter ?? PrivacyFilter.CreateDefault();
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -62,11 +65,18 @@ public sealed class ContextService : IContextService
 
         var lastDistraction = FindLastDistractionTime(spans, lookbackStart, now);
         var evidence = BuildEvidence(activeApp, windowTitle, activeGoals, lastDistraction);
+        var currentActivity = isIdle
+            ? "Idle"
+            : activeApp is null
+                ? "Unknown"
+                : _privacyFilter.IsExcluded(activeApp, windowTitle)
+                    ? PrivacyFilter.PrivatePlaceholder
+                    : activeApp;
 
         return new Context
         {
             GeneratedAt = now,
-            CurrentActivity = isIdle ? "Idle" : activeApp ?? "Unknown",
+            CurrentActivity = currentActivity,
             FocusLevel = focusLevel,
             GoalAlignmentPercent = goalAlignment,
             RiskLevel = risk,
@@ -157,7 +167,7 @@ public sealed class ContextService : IContextService
         return elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
     }
 
-    private static IReadOnlyList<string> BuildEvidence(
+    private IReadOnlyList<string> BuildEvidence(
         string? activeApp,
         string? windowTitle,
         IReadOnlyList<Goal> activeGoals,
@@ -165,14 +175,10 @@ public sealed class ContextService : IContextService
     {
         var evidence = new List<string>();
 
-        if (activeApp is not null)
+        if (activeApp is not null || !string.IsNullOrWhiteSpace(windowTitle))
         {
-            evidence.Add($"Active application: {activeApp}");
-        }
-
-        if (!string.IsNullOrWhiteSpace(windowTitle))
-        {
-            evidence.Add($"Window title: {windowTitle}");
+            var described = _privacyFilter.Describe(activeApp ?? string.Empty, windowTitle);
+            evidence.Add($"Active window: {described}");
         }
 
         if (activeGoals.Count > 0)

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 using Zoe.Domain.ValueObjects;
@@ -27,6 +28,10 @@ public sealed class ZoeDbContext : DbContext
     public DbSet<Commitment> Commitments => Set<Commitment>();
 
     public DbSet<ActivitySpan> ActivitySpans => Set<ActivitySpan>();
+
+    public DbSet<PrivacyRule> PrivacyRules => Set<PrivacyRule>();
+
+    public DbSet<OutboundLogEntry> OutboundLog => Set<OutboundLogEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -171,6 +176,29 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(span => span.Category).HasMaxLength(128);
             entity.Ignore(span => span.Duration);
             entity.HasIndex(span => span.LocalDate);
+        });
+
+        modelBuilder.Entity<PrivacyRule>(entity =>
+        {
+            entity.ToTable("PrivacyRules");
+            entity.HasKey(rule => rule.Id);
+            entity.Property(rule => rule.Kind).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(rule => rule.Pattern).HasMaxLength(256).IsRequired();
+            entity.Property(rule => rule.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(rule => new { rule.Kind, rule.Pattern });
+            entity.HasData(DefaultPrivacyRules.Seed);
+        });
+
+        modelBuilder.Entity<OutboundLogEntry>(entity =>
+        {
+            entity.ToTable("OutboundLog");
+            entity.HasKey(entry => entry.Id);
+            entity.Property(entry => entry.At).HasConversion(dateTimeOffsetConverter);
+            entity.Property(entry => entry.Job).HasMaxLength(64).IsRequired();
+            entity.Property(entry => entry.Model).HasMaxLength(128);
+            entity.Property(entry => entry.StablePrefix).IsRequired();
+            entity.Property(entry => entry.Prompt).IsRequired();
+            entity.HasIndex(entry => entry.At);
         });
     }
 }

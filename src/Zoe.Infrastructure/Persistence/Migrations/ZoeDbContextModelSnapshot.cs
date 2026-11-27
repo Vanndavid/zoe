@@ -219,6 +219,137 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.ToTable("Memories", (string)null);
                 });
 
+            modelBuilder.Entity("Zoe.Domain.Entities.OutboundLogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("At")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CacheReadTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CacheWriteTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("CostUsd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsFallback")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Job")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResponseText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StablePrefix")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("OutboundLog", (string)null);
+                });
+
+            modelBuilder.Entity("Zoe.Domain.Entities.PrivacyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Pattern");
+
+                    b.ToTable("PrivacyRules", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111101"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "App",
+                            Pattern = "1Password"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111102"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "App",
+                            Pattern = "KeePass"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111103"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "App",
+                            Pattern = "KeePassXC"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111104"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "App",
+                            Pattern = "Bitwarden"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111105"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "TitleContains",
+                            Pattern = "InPrivate"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111106"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "TitleContains",
+                            Pattern = "Incognito"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111107"),
+                            CreatedAt = 639028224000000000L,
+                            Kind = "TitleContains",
+                            Pattern = "Private Browsing"
+                        });
+                });
+
             modelBuilder.Entity("Zoe.Domain.Entities.Reflection", b =>
                 {
                     b.Property<Guid>("Id")

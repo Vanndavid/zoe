@@ -152,12 +152,14 @@ using (var reloadScope = host.Services.CreateScope())
     var settings = await reloadScope.ServiceProvider.GetRequiredService<ISettingsRepository>().GetAsync();
     var goals = await reloadScope.ServiceProvider.GetRequiredService<IGoalRepository>().GetAllAsync();
     var memories = await reloadScope.ServiceProvider.GetRequiredService<IMemoryService>().GetRelevantMemoriesAsync(5);
+    var outboundLog = await reloadScope.ServiceProvider.GetRequiredService<IOutboundLogRepository>().GetRecentAsync(10);
 
     Console.WriteLine();
     Console.WriteLine("Persisted personal state (reloaded):");
     Console.WriteLine($"  Settings profile length: {settings?.LifeProfile.Length ?? 0}");
     Console.WriteLine($"  Goals: {goals.Count} ({string.Join(", ", goals.Select(g => g.Name))})");
     Console.WriteLine($"  Memories: {memories.Count}");
+    Console.WriteLine($"  Outbound log entries: {outboundLog.Count}");
 }
 
 Console.WriteLine();

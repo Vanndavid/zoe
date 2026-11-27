@@ -142,10 +142,66 @@
 
                         <TextBlock Text="Life Profile (tell Zoe how you live and what you want)" Margin="0,12,0,4"/>
                         <TextBox Text="{Binding LifeProfile, UpdateSourceTrigger=PropertyChanged}"
-                                 AcceptsReturn="True" Height="120" TextWrapping="Wrap"/>
+                                 AcceptsReturn="True" Height="100" TextWrapping="Wrap"/>
 
                         <TextBlock Text="{Binding SettingsValidationError}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         <Button Content="Save Settings" Command="{Binding SaveSettingsCommand}" Margin="0,8,0,0" Padding="12,4" HorizontalAlignment="Left"/>
+
+                        <Separator Margin="0,16"/>
+
+                        <TextBlock Text="Privacy Rules (excluded apps and window titles)" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <ComboBox ItemsSource="{Binding Settings.PrivacyRuleKinds}"
+                                      SelectedItem="{Binding Settings.NewRuleKind}"
+                                      Width="120" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding Settings.NewRulePattern, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="240" Margin="0,0,8,0"/>
+                            <Button Content="Add Rule" Command="{Binding Settings.AddPrivacyRuleCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Remove Selected" Command="{Binding Settings.RemovePrivacyRuleCommand}" Padding="12,4"/>
+                        </StackPanel>
+                        <ListView ItemsSource="{Binding Settings.PrivacyRules}"
+                                  SelectedItem="{Binding Settings.SelectedPrivacyRule}"
+                                  Height="140">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Kind" DisplayMemberBinding="{Binding Kind}" Width="120"/>
+                                    <GridViewColumn Header="Pattern" DisplayMemberBinding="{Binding Pattern}" Width="320"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <Separator Margin="0,16"/>
+
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Refresh" Command="{Binding Settings.RefreshOutboundLogCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                                <Button Content="Clear log" Command="{Binding Settings.ClearOutboundLogCommand}" Padding="12,4"/>
+                            </StackPanel>
+                            <TextBlock Text="Sent to Claude" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListView ItemsSource="{Binding Settings.OutboundLogEntries}"
+                                  SelectedItem="{Binding Settings.SelectedOutboundLogEntry}"
+                                  Height="160">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Time" DisplayMemberBinding="{Binding Time}" Width="140"/>
+                                    <GridViewColumn Header="Job" DisplayMemberBinding="{Binding Job}" Width="115"/>
+                                    <GridViewColumn Header="Mode" DisplayMemberBinding="{Binding FallbackLabel}" Width="80"/>
+                                    <GridViewColumn Header="Prompt" DisplayMemberBinding="{Binding PromptPreview}" Width="240"/>
+                                    <GridViewColumn Header="Response" DisplayMemberBinding="{Binding ResponsePreview}" Width="240"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
+                        <TextBlock Text="Selected request (redacted prompt)" Margin="0,8,0,4" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding Settings.SelectedOutboundLogEntry.Prompt, Mode=OneWay}"
+                                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" Height="90"/>
+
+                        <TextBlock Text="Selected response" Margin="0,8,0,4" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding Settings.SelectedOutboundLogEntry.ResponseText, Mode=OneWay}"
+                                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" Height="70"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

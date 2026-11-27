@@ -52,6 +52,9 @@ public sealed class ZoeDbContext : DbContext
             time => time.Ticks,
             ticks => TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks)));
 
+        var nullableTimeOnlyConverter = new ValueConverter<TimeOnly?, long?>(
+            time => time.HasValue ? time.Value.Ticks : null,
+            ticks => ticks.HasValue ? TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks.Value)) : null);
         modelBuilder.Entity<ActivityEventRecord>(entity =>
         {
             entity.ToTable("ActivityEvents");
@@ -102,6 +105,11 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(settings => settings.CheckInDays)
                 .HasDefaultValue(CheckInDays.Weekdays)
                 .ValueGeneratedNever();
+            entity.Property(settings => settings.MaxInterventionsPerHour)
+                .HasDefaultValue(3)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.QuietHoursStart).HasConversion(nullableTimeOnlyConverter);
+            entity.Property(settings => settings.QuietHoursEnd).HasConversion(nullableTimeOnlyConverter);
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

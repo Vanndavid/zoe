@@ -11,6 +11,13 @@ public sealed class RuleEngine : IRuleEngine
         "chrome", "msedge", "firefox", "Discord", "Steam"
     };
 
+    private readonly TimeProvider _timeProvider;
+
+    public RuleEngine(TimeProvider? timeProvider = null)
+    {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
     public RuleEvaluationResult Evaluate(Context context, UserSettings settings)
     {
         var distractionScore = 0.0;
@@ -61,6 +68,13 @@ public sealed class RuleEngine : IRuleEngine
             evidence.Add($"Outside work hours ({settings.WorkDayStart:HH:mm}-{settings.WorkDayEnd:HH:mm})");
         }
 
+        if (IsWithinQuietHours(context.GeneratedAt, settings))
+        {
+            suppress = true;
+            triggeredRules.Add("QuietHours");
+            evidence.Add($"Within quiet hours ({settings.QuietHoursStart:HH:mm}-{settings.QuietHoursEnd:HH:mm})");
+        }
+
         if (!settings.MonitoringEnabled)
         {
             suppress = true;
@@ -76,10 +90,39 @@ public sealed class RuleEngine : IRuleEngine
         };
     }
 
-    private static bool IsWithinWorkHours(DateTimeOffset at, UserSettings settings)
+    private bool IsWithinWorkHours(DateTimeOffset at, UserSettings settings)
     {
         // Work hours are wall-clock times in the user's local time zone.
-        var localTime = TimeOnly.FromDateTime(at.ToLocalTime().DateTime);
-        return localTime.IsBetween(settings.WorkDayStart, settings.WorkDayEnd);
+        var localTime = ToLocalTime(at);
+        return IsTimeInRange(localTime, settings.WorkDayStart, settings.WorkDayEnd);
+    }
+
+    private bool IsWithinQuietHours(DateTimeOffset at, UserSettings settings)
+    {
+        if (settings.QuietHoursStart is not { } start || settings.QuietHoursEnd is not { } end)
+        {
+            return false;
+        }
+
+        var localTime = ToLocalTime(at);
+        return IsTimeInRange(localTime, start, end);
+    }
+
+    private TimeOnly ToLocalTime(DateTimeOffset at)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, _timeProvider.LocalTimeZone);
+        return TimeOnly.FromDateTime(local.DateTime);
+    }
+
+    private static bool IsTimeInRange(TimeOnly time, TimeOnly start, TimeOnly end)
+    {
+        if (start == end)
+        {
+            return false;
+        }
+
+        return start < end
+            ? time >= start && time < end
+            : time >= start || time < end;
     }
 }

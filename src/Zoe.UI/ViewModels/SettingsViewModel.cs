@@ -1,7 +1,7 @@
 using System.Globalization;
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
-using Zoe.Domain.Enums;
 using Zoe.Windows.Services;
 
 namespace Zoe.UI.ViewModels;
@@ -17,11 +17,11 @@ public sealed class SettingsViewModel
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IAutoStartSync autoStartSync,
-        TimeProvider timeProvider)
+        TimeProvider? timeProvider = null)
     {
         _settingsRepository = settingsRepository;
         _autoStartSync = autoStartSync;
-        _timeProvider = timeProvider;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public static bool TryParseTime(string? value, out TimeOnly time)
@@ -40,33 +40,15 @@ public sealed class SettingsViewModel
             out time);
     }
 
-    public async Task SaveAsync(
-        bool monitoringEnabled,
-        bool autoStart,
-        string lifeProfile,
-        bool checkInsEnabled,
-        TimeOnly morningCheckInTime,
-        TimeOnly eveningCheckInTime,
-        CheckInDays checkInDays)
-    {
-        var current = await _settingsRepository.GetAsync() ?? new UserSettings();
-        var updated = new UserSettings
-        {
-            Id = current.Id,
-            MonitoringEnabled = monitoringEnabled,
-            AutoStartWithWindows = autoStart,
-            LifeProfile = lifeProfile,
-            WorkDayStart = current.WorkDayStart,
-            WorkDayEnd = current.WorkDayEnd,
-            InterventionCooldownMinutes = current.InterventionCooldownMinutes,
-            CheckInsEnabled = checkInsEnabled,
-            MorningCheckInTime = morningCheckInTime,
-            EveningCheckInTime = eveningCheckInTime,
-            CheckInDays = checkInDays,
-            UpdatedAt = _timeProvider.GetUtcNow()
-        };
+    public async Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) =>
+        await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
 
-        await _settingsRepository.SaveAsync(updated);
+    public async Task<UserSettings> SaveAsync(SettingsEdits edits, CancellationToken cancellationToken = default)
+    {
+        var current = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
+        var updated = UserSettingsEditor.Apply(current, edits, _timeProvider);
+        await _settingsRepository.SaveAsync(updated, cancellationToken);
         _autoStartSync.Sync(updated);
+        return updated;
     }
 }

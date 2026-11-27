@@ -166,6 +166,100 @@ public class RuleEngineTests
         Assert.DoesNotContain("OutsideWorkHours", midMorning.TriggeredRules);
     }
 
+    [Theory]
+    [InlineData(11, 59, false)]
+    [InlineData(12, 0, true)]
+    [InlineData(12, 30, true)]
+    [InlineData(12, 59, true)]
+    [InlineData(13, 0, false)]
+    [InlineData(15, 0, false)]
+    public void Evaluate_QuietHoursSameDayRange_SuppressesOnlyInsideRange(int hour, int minute, bool expectQuiet)
+    {
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
+        var settings = new UserSettings
+        {
+            WorkDayStart = new TimeOnly(9, 0),
+            WorkDayEnd = new TimeOnly(17, 0),
+            QuietHoursStart = new TimeOnly(12, 0),
+            QuietHoursEnd = new TimeOnly(13, 0)
+        };
+        var at = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(hour, minute), zone);
+
+        var result = engine.Evaluate(DistractedAt(at), settings);
+
+        Assert.Equal(expectQuiet, result.ShouldSuppressIntervention);
+        if (expectQuiet)
+        {
+            Assert.Contains("QuietHours", result.TriggeredRules);
+        }
+        else
+        {
+            Assert.DoesNotContain("QuietHours", result.TriggeredRules);
+        }
+    }
+
+    [Theory]
+    [InlineData(21, 59, false)]
+    [InlineData(22, 0, true)]
+    [InlineData(23, 30, true)]
+    [InlineData(0, 0, true)]
+    [InlineData(3, 15, true)]
+    [InlineData(6, 59, true)]
+    [InlineData(7, 0, false)]
+    [InlineData(14, 0, false)]
+    public void Evaluate_QuietHoursCrossingMidnight_SuppressesBeforeAndAfterMidnightOnly(int hour, int minute, bool expectQuiet)
+    {
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
+        var settings = new UserSettings
+        {
+            WorkDayStart = TimeOnly.MinValue,
+            WorkDayEnd = TimeOnly.MaxValue,
+            QuietHoursStart = new TimeOnly(22, 0),
+            QuietHoursEnd = new TimeOnly(7, 0)
+        };
+        var at = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(hour, minute), zone);
+
+        var result = engine.Evaluate(DistractedAt(at), settings);
+
+        Assert.Equal(expectQuiet, result.ShouldSuppressIntervention);
+        if (expectQuiet)
+        {
+            Assert.Contains("QuietHours", result.TriggeredRules);
+        }
+        else
+        {
+            Assert.DoesNotContain("QuietHours", result.TriggeredRules);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_WhenQuietHoursNotConfigured_DoesNotSuppress()
+    {
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
+        var settings = new UserSettings
+        {
+            WorkDayStart = new TimeOnly(9, 0),
+            WorkDayEnd = new TimeOnly(17, 0),
+            QuietHoursStart = null,
+            QuietHoursEnd = null
+        };
+        var at = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(12, 30), zone);
+
+        var result = engine.Evaluate(DistractedAt(at), settings);
+
+        Assert.False(result.ShouldSuppressIntervention);
+        Assert.DoesNotContain("QuietHours", result.TriggeredRules);
+    }
+
     private static DateTimeOffset AtLocalTime(int hour, int minute) =>
         new(DateTime.Today.AddHours(hour).AddMinutes(minute));
 
@@ -252,6 +346,48 @@ public class DecisionEngineTests : IAsyncLifetime
             new UserSettings { InterventionCooldownMinutes = 15 });
 
         Assert.Null(decision);
+    }
+
+    [Theory]
+    [InlineData(1, 1, false)]
+    [InlineData(2, 2, false)]
+    [InlineData(2, 3, true)]
+    [InlineData(4, 4, false)]
+    [InlineData(4, 5, true)]
+    public async Task DecideAsync_UsesMaxInterventionsPerHourFromSettings(
+        int recentCount,
+        int maxPerHour,
+        bool expectIntervention)
+    {
+        var now = new DateTimeOffset(2026, 6, 15, 14, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+
+        using (var seedScope = _serviceProvider.CreateScope())
+        {
+            var eventStore = seedScope.ServiceProvider.GetRequiredService<IEventStore>();
+            for (var i = 0; i < recentCount; i++)
+            {
+                await eventStore.AppendAsync(ActivityEvent.Create(
+                    EventType.InterventionTriggered,
+                    "InterventionDelivery",
+                    timestamp: now.AddMinutes(-(55 - i * 10))));
+            }
+        }
+
+        using var scope = _serviceProvider.CreateScope();
+        var eventStoreForEngine = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var decisionEngine = new DecisionEngine(eventStoreForEngine, clock);
+
+        var decision = await decisionEngine.DecideAsync(
+            new Context { ActiveApplication = "chrome", GoalAlignmentPercent = 30, FocusLevel = "Low" },
+            new RuleEvaluationResult { DistractionScore = 90 },
+            new UserSettings
+            {
+                InterventionCooldownMinutes = 5,
+                MaxInterventionsPerHour = maxPerHour
+            });
+
+        Assert.Equal(expectIntervention, decision is not null);
     }
 }
 

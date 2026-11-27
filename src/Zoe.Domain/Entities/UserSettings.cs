@@ -26,5 +26,11 @@ public sealed class UserSettings
 
     public CheckInDays CheckInDays { get; init; } = CheckInDays.Weekdays;
 
+    public int MaxInterventionsPerHour { get; init; } = 3;
+
+    public TimeOnly? QuietHoursStart { get; init; }
+
+    public TimeOnly? QuietHoursEnd { get; init; }
+
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

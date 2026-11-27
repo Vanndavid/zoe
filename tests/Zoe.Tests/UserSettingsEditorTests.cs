@@ -1,0 +1,312 @@
+using System.Reflection;
+using Microsoft.Extensions.Time.Testing;
+using Zoe.Application.Services;
+using Zoe.Domain.Entities;
+using Zoe.Domain.Enums;
+
+namespace Zoe.Tests;
+
+public class UserSettingsEditorTests
+{
+    private static UserSettings CreatePopulatedSettings() => new()
+    {
+        Id = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+        MonitoringEnabled = false,
+        AutoStartWithWindows = false,
+        WorkDayStart = new TimeOnly(7, 15),
+        WorkDayEnd = new TimeOnly(19, 45),
+        LifeProfile = "Focus on deep engineering work",
+        InterventionCooldownMinutes = 42,
+        CheckInsEnabled = false,
+        MorningCheckInTime = new TimeOnly(8, 15),
+        EveningCheckInTime = new TimeOnly(19, 30),
+        CheckInDays = CheckInDays.Monday | CheckInDays.Wednesday | CheckInDays.Friday,
+        MaxInterventionsPerHour = 7,
+        QuietHoursStart = new TimeOnly(21, 30),
+        QuietHoursEnd = new TimeOnly(6, 30),
+        UpdatedAt = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)
+    };
+
+    [Fact]
+    public void Apply_WithNoEdits_PreservesEveryPropertyOfUserSettings()
+    {
+        var current = CreatePopulatedSettings();
+
+        var updated = UserSettingsEditor.Apply(current, new SettingsEdits());
+
+        AssertAllPropertiesMatchExcept(current, updated);
+    }
+
+    [Fact]
+    public void Apply_SingleFieldEdits_PreserveEveryOtherProperty()
+    {
+        var current = CreatePopulatedSettings();
+
+        var cases = new (string EditedProperty, SettingsEdits Edits, object? ExpectedValue)[]
+        {
+            (nameof(UserSettings.MonitoringEnabled), new SettingsEdits { MonitoringEnabled = true }, true),
+            (nameof(UserSettings.AutoStartWithWindows), new SettingsEdits { AutoStartWithWindows = true }, true),
+            (nameof(UserSettings.WorkDayStart), new SettingsEdits { WorkDayStart = new TimeOnly(8, 0) }, new TimeOnly(8, 0)),
+            (nameof(UserSettings.WorkDayEnd), new SettingsEdits { WorkDayEnd = new TimeOnly(18, 0) }, new TimeOnly(18, 0)),
+            (nameof(UserSettings.LifeProfile), new SettingsEdits { LifeProfile = "Updated profile" }, "Updated profile"),
+            (nameof(UserSettings.InterventionCooldownMinutes), new SettingsEdits { InterventionCooldownMinutes = 30 }, 30),
+            (nameof(UserSettings.CheckInsEnabled), new SettingsEdits { CheckInsEnabled = true }, true),
+            (nameof(UserSettings.MorningCheckInTime), new SettingsEdits { MorningCheckInTime = new TimeOnly(9, 15) }, new TimeOnly(9, 15)),
+            (nameof(UserSettings.EveningCheckInTime), new SettingsEdits { EveningCheckInTime = new TimeOnly(18, 45) }, new TimeOnly(18, 45)),
+            (nameof(UserSettings.CheckInDays), new SettingsEdits { CheckInDays = CheckInDays.Everyday }, CheckInDays.Everyday),
+            (nameof(UserSettings.MaxInterventionsPerHour), new SettingsEdits { MaxInterventionsPerHour = 4 }, 4),
+            (nameof(UserSettings.QuietHoursStart), new SettingsEdits { QuietHoursStart = new TimeOnly(22, 0) }, new TimeOnly(22, 0)),
+            (nameof(UserSettings.QuietHoursEnd), new SettingsEdits { QuietHoursEnd = new TimeOnly(7, 0) }, new TimeOnly(7, 0)),
+            (nameof(UserSettings.UpdatedAt), new SettingsEdits { UpdatedAt = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero))
+        };
+
+        var allEditableProperties = typeof(UserSettings)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.Name != nameof(UserSettings.Id))
+            .Select(p => p.Name)
+            .OrderBy(n => n)
+            .ToArray();
+
+        // Guard against future UserSettings fields being missed in this test and in Apply().
+        Assert.Equal(allEditableProperties, cases.Select(c => c.EditedProperty).OrderBy(n => n).ToArray());
+
+        foreach (var (editedProperty, edits, expectedValue) in cases)
+        {
+            var updated = UserSettingsEditor.Apply(current, edits);
+
+            var actualEditedValue = typeof(UserSettings).GetProperty(editedProperty)!.GetValue(updated);
+            Assert.Equal(expectedValue, actualEditedValue);
+            AssertAllPropertiesMatchExcept(current, updated, editedProperty);
+        }
+    }
+
+    [Fact]
+    public void Apply_ClearQuietHours_ClearsOnlyQuietHoursAndPreservesAllOtherFields()
+    {
+        var current = CreatePopulatedSettings();
+
+        var updated = UserSettingsEditor.Apply(current, new SettingsEdits { ClearQuietHours = true });
+
+        Assert.Null(updated.QuietHoursStart);
+        Assert.Null(updated.QuietHoursEnd);
+        AssertAllPropertiesMatchExcept(
+            current,
+            updated,
+            nameof(UserSettings.QuietHoursStart),
+            nameof(UserSettings.QuietHoursEnd));
+    }
+
+    [Fact]
+    public void Apply_WithTimeProvider_UpdatesUpdatedAtFromClockAndPreservesOtherFields()
+    {
+        var current = CreatePopulatedSettings();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 7, 10, 14, 30, 0, TimeSpan.Zero));
+
+        var updated = UserSettingsEditor.Apply(current, new SettingsEdits { MaxInterventionsPerHour = 5 }, clock);
+
+        Assert.Equal(5, updated.MaxInterventionsPerHour);
+        Assert.Equal(clock.GetUtcNow(), updated.UpdatedAt);
+        AssertAllPropertiesMatchExcept(
+            current,
+            updated,
+            nameof(UserSettings.MaxInterventionsPerHour),
+            nameof(UserSettings.UpdatedAt));
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(15)]
+    [InlineData(240)]
+    public void Apply_ValidCooldownBounds_Succeeds(int cooldownMinutes)
+    {
+        var updated = UserSettingsEditor.Apply(
+            new UserSettings(),
+            new SettingsEdits { InterventionCooldownMinutes = cooldownMinutes });
+
+        Assert.Equal(cooldownMinutes, updated.InterventionCooldownMinutes);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(241)]
+    public void Apply_InvalidCooldownBounds_ThrowsArgumentOutOfRangeException(int cooldownMinutes)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserSettingsEditor.Apply(
+                new UserSettings(),
+                new SettingsEdits { InterventionCooldownMinutes = cooldownMinutes }));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(10)]
+    public void Apply_ValidMaxInterventionsPerHourBounds_Succeeds(int maxPerHour)
+    {
+        var updated = UserSettingsEditor.Apply(
+            new UserSettings(),
+            new SettingsEdits { MaxInterventionsPerHour = maxPerHour });
+
+        Assert.Equal(maxPerHour, updated.MaxInterventionsPerHour);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(11)]
+    public void Apply_InvalidMaxInterventionsPerHourBounds_ThrowsArgumentOutOfRangeException(int maxPerHour)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserSettingsEditor.Apply(
+                new UserSettings(),
+                new SettingsEdits { MaxInterventionsPerHour = maxPerHour }));
+    }
+
+    [Fact]
+    public void Apply_QuietHoursValidation_RejectsHalfSetEqualOrContradictoryClear()
+    {
+        var defaults = new UserSettings();
+
+        Assert.Throws<ArgumentException>(() =>
+            UserSettingsEditor.Apply(defaults, new SettingsEdits { QuietHoursStart = new TimeOnly(22, 0) }));
+
+        Assert.Throws<ArgumentException>(() =>
+            UserSettingsEditor.Apply(defaults, new SettingsEdits { QuietHoursEnd = new TimeOnly(7, 0) }));
+
+        Assert.Throws<ArgumentException>(() =>
+            UserSettingsEditor.Apply(defaults, new SettingsEdits
+            {
+                QuietHoursStart = new TimeOnly(12, 0),
+                QuietHoursEnd = new TimeOnly(12, 0)
+            }));
+
+        Assert.Throws<ArgumentException>(() =>
+            UserSettingsEditor.Apply(defaults, new SettingsEdits
+            {
+                ClearQuietHours = true,
+                QuietHoursStart = new TimeOnly(22, 0),
+                QuietHoursEnd = new TimeOnly(7, 0)
+            }));
+    }
+
+    [Fact]
+    public void Apply_EqualWorkDayStartAndEnd_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            UserSettingsEditor.Apply(new UserSettings(), new SettingsEdits
+            {
+                WorkDayStart = new TimeOnly(9, 0),
+                WorkDayEnd = new TimeOnly(9, 0)
+            }));
+    }
+
+    [Fact]
+    public void TryBuildEdits_ValidInputWithQuietHours_ParsesAllFields()
+    {
+        var input = new SettingsFormInput(
+            MonitoringEnabled: true,
+            AutoStartWithWindows: false,
+            LifeProfile: "Ship cleanly",
+            WorkDayStart: "08:30",
+            WorkDayEnd: "17:45",
+            InterventionCooldownMinutes: "20",
+            MaxInterventionsPerHour: "5",
+            QuietHoursStart: "22:00",
+            QuietHoursEnd: "07:00");
+
+        var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.NotNull(edits);
+        Assert.Equal(new TimeOnly(8, 30), edits.WorkDayStart);
+        Assert.Equal(new TimeOnly(17, 45), edits.WorkDayEnd);
+        Assert.Equal(20, edits.InterventionCooldownMinutes);
+        Assert.Equal(5, edits.MaxInterventionsPerHour);
+        Assert.Equal(new TimeOnly(22, 0), edits.QuietHoursStart);
+        Assert.Equal(new TimeOnly(7, 0), edits.QuietHoursEnd);
+        Assert.False(edits.ClearQuietHours);
+    }
+
+    [Fact]
+    public void TryBuildEdits_BlankQuietHours_SetsClearQuietHours()
+    {
+        var input = new SettingsFormInput(
+            MonitoringEnabled: true,
+            AutoStartWithWindows: true,
+            LifeProfile: "",
+            WorkDayStart: "09:00",
+            WorkDayEnd: "17:00",
+            InterventionCooldownMinutes: "15",
+            MaxInterventionsPerHour: "3",
+            QuietHoursStart: "   ",
+            QuietHoursEnd: "");
+
+        var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.NotNull(edits);
+        Assert.True(edits.ClearQuietHours);
+        Assert.Null(edits.QuietHoursStart);
+        Assert.Null(edits.QuietHoursEnd);
+    }
+
+    [Theory]
+    [InlineData("9:00", "17:00", "15", "3", "", "")]
+    [InlineData("09:00", "25:00", "15", "3", "", "")]
+    [InlineData("09:00", "09:00", "15", "3", "", "")]
+    [InlineData("09:00", "17:00", "4", "3", "", "")]
+    [InlineData("09:00", "17:00", "241", "3", "", "")]
+    [InlineData("09:00", "17:00", "abc", "3", "", "")]
+    [InlineData("09:00", "17:00", "15", "0", "", "")]
+    [InlineData("09:00", "17:00", "15", "11", "", "")]
+    [InlineData("09:00", "17:00", "15", "3", "22:00", "")]
+    [InlineData("09:00", "17:00", "15", "3", "", "07:00")]
+    [InlineData("09:00", "17:00", "15", "3", "22:00", "22:00")]
+    [InlineData("09:00", "17:00", "15", "3", "bad", "07:00")]
+    public void TryBuildEdits_InvalidInputs_ReturnFalseWithError(
+        string workStart,
+        string workEnd,
+        string cooldown,
+        string maxPerHour,
+        string quietStart,
+        string quietEnd)
+    {
+        var input = new SettingsFormInput(
+            true,
+            true,
+            string.Empty,
+            workStart,
+            workEnd,
+            cooldown,
+            maxPerHour,
+            quietStart,
+            quietEnd);
+
+        var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
+
+        Assert.False(ok);
+        Assert.Null(edits);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    private static void AssertAllPropertiesMatchExcept(
+        UserSettings expected,
+        UserSettings actual,
+        params string[] excludedProperties)
+    {
+        var excluded = new HashSet<string>(excludedProperties, StringComparer.Ordinal);
+        foreach (var property in typeof(UserSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (excluded.Contains(property.Name))
+            {
+                continue;
+            }
+
+            Assert.Equal(property.GetValue(expected), property.GetValue(actual));
+        }
+    }
+}

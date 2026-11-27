@@ -248,12 +248,22 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("MaxInterventionsPerHour")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(3);
+
                     b.Property<bool>("MonitoringEnabled")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("MorningCheckInTime")
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(324000000000L);
+
+                    b.Property<long?>("QuietHoursEnd")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("QuietHoursStart")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");

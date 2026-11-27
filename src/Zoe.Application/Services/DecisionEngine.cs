@@ -6,13 +6,13 @@ namespace Zoe.Application.Services;
 
 public sealed class DecisionEngine : IDecisionEngine
 {
-    private const int MaxInterventionsPerHour = 3;
-
     private readonly IEventStore _eventStore;
+    private readonly TimeProvider _timeProvider;
 
-    public DecisionEngine(IEventStore eventStore)
+    public DecisionEngine(IEventStore eventStore, TimeProvider? timeProvider = null)
     {
         _eventStore = eventStore;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Intervention?> DecideAsync(
@@ -28,7 +28,7 @@ public sealed class DecisionEngine : IDecisionEngine
 
         // Cooldown and hourly cap come from stored intervention events, so they hold
         // across scopes and app restarts rather than living in this instance.
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var cooldown = TimeSpan.FromMinutes(settings.InterventionCooldownMinutes);
         var lookback = cooldown > TimeSpan.FromHours(1) ? cooldown : TimeSpan.FromHours(1);
 
@@ -42,7 +42,7 @@ public sealed class DecisionEngine : IDecisionEngine
             return null;
         }
 
-        if (recentInterventions.Count(e => e.Timestamp >= now.AddHours(-1)) >= MaxInterventionsPerHour)
+        if (recentInterventions.Count(e => e.Timestamp >= now.AddHours(-1)) >= settings.MaxInterventionsPerHour)
         {
             return null;
         }

@@ -81,6 +81,48 @@ public class CoachingPipelineTests : IAsyncLifetime
         Assert.Equal("true", Assert.Single(recorded).Payload.Get("delivered"));
     }
 
+    [Fact]
+    public async Task SettingsChangesApplyImmediatelyOnNextEvaluation()
+    {
+        var eventBus = _serviceProvider.GetRequiredService<IEventBus>();
+        await eventBus.PublishAsync(ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = "chrome",
+                ["windowTitle"] = "Reddit - procrastination"
+            }),
+            timestamp: DateTimeOffset.UtcNow.AddMinutes(-1)));
+
+        var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
+        var current = (await settingsRepo.GetAsync())!;
+
+        // Enable quiet hours covering the entire day; the very next evaluation must suppress.
+        await settingsRepo.SaveAsync(Zoe.Application.Services.UserSettingsEditor.Apply(
+            current,
+            new Zoe.Application.Services.SettingsEdits
+            {
+                QuietHoursStart = TimeOnly.MinValue,
+                QuietHoursEnd = TimeOnly.MaxValue
+            }));
+
+        var suppressed = await EvaluateInFreshScopeAsync();
+        Assert.Null(suppressed);
+        Assert.Empty(_notifier.Shown);
+
+        // Clear quiet hours; the very next evaluation must now deliver without any restart.
+        var afterQuiet = (await settingsRepo.GetAsync())!;
+        await settingsRepo.SaveAsync(Zoe.Application.Services.UserSettingsEditor.Apply(
+            afterQuiet,
+            new Zoe.Application.Services.SettingsEdits { ClearQuietHours = true }));
+
+        var delivered = await EvaluateInFreshScopeAsync();
+        Assert.NotNull(delivered);
+        Assert.True(delivered.WasDelivered);
+        Assert.Single(_notifier.Shown);
+    }
+
     private async Task<Intervention?> EvaluateInFreshScopeAsync()
     {
         using var scope = _serviceProvider.CreateScope();

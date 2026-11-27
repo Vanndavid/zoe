@@ -68,6 +68,9 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
                 Id = settingsId,
                 LifeProfile = "Engineer seeking promotion",
                 InterventionCooldownMinutes = 20,
+                MaxInterventionsPerHour = 6,
+                QuietHoursStart = new TimeOnly(22, 15),
+                QuietHoursEnd = new TimeOnly(7, 30),
                 AutoStartWithWindows = false,
                 WorkDayStart = new TimeOnly(8, 30),
                 WorkDayEnd = new TimeOnly(18, 0),
@@ -90,6 +93,9 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
         Assert.Equal(settingsId, loaded.Id);
         Assert.Equal("Engineer seeking promotion", loaded.LifeProfile);
         Assert.Equal(20, loaded.InterventionCooldownMinutes);
+        Assert.Equal(6, loaded.MaxInterventionsPerHour);
+        Assert.Equal(new TimeOnly(22, 15), loaded.QuietHoursStart);
+        Assert.Equal(new TimeOnly(7, 30), loaded.QuietHoursEnd);
         Assert.False(loaded.AutoStartWithWindows);
         Assert.Equal(new TimeOnly(8, 30), loaded.WorkDayStart);
         Assert.Equal(new TimeOnly(18, 0), loaded.WorkDayEnd);

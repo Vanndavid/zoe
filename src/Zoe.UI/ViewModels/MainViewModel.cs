@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Zoe.Application.Interfaces;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 using Zoe.UI.Services;
@@ -13,29 +13,28 @@ namespace Zoe.UI.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
+    private const string TimeFormat = "HH:mm";
+
     private readonly MonitoringController _monitoringController;
-    private readonly ISettingsRepository _settingsRepository;
     private readonly TimelineViewModel _timelineViewModel;
     private readonly SettingsViewModel _settingsViewModel;
     private readonly DispatcherTimer _timelineRefreshTimer;
 
     public MainViewModel(
         MonitoringController monitoringController,
-        ISettingsRepository settingsRepository,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel)
     {
         _monitoringController = monitoringController;
-        _settingsRepository = settingsRepository;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
 
         TimelineItems = _timelineViewModel.Items;
         Goals = goalsViewModel;
         Goals.PropertyChanged += OnGoalsPropertyChanged;
-        MonitoringEnabled = true;
-        AutoStart = true;
+
+        ApplySettingsToFields(new UserSettings());
 
         // Shows new activity as the monitors record it.
         _timelineRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -97,6 +96,24 @@ public partial class MainViewModel : ObservableObject
     private bool _checkInSunday;
 
     [ObservableProperty]
+    private string _workDayStartText = "09:00";
+
+    [ObservableProperty]
+    private string _workDayEndText = "17:00";
+
+    [ObservableProperty]
+    private string _interventionCooldownMinutesText = "15";
+
+    [ObservableProperty]
+    private string _maxInterventionsPerHourText = "3";
+
+    [ObservableProperty]
+    private string _quietHoursStartText = string.Empty;
+
+    [ObservableProperty]
+    private string _quietHoursEndText = string.Empty;
+
+    [ObservableProperty]
     private string _settingsValidationError = string.Empty;
 
     [RelayCommand]
@@ -123,34 +140,42 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        SettingsValidationError = string.Empty;
-        MorningCheckInTime = morningTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-        EveningCheckInTime = eveningTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-
-        await _settingsViewModel.SaveAsync(
+        var input = new SettingsFormInput(
             MonitoringEnabled,
             AutoStart,
             LifeProfile,
-            CheckInsEnabled,
-            morningTime,
-            eveningTime,
-            BuildCheckInDays());
+            WorkDayStartText,
+            WorkDayEndText,
+            InterventionCooldownMinutesText,
+            MaxInterventionsPerHourText,
+            QuietHoursStartText,
+            QuietHoursEndText);
+
+        if (!UserSettingsEditor.TryBuildEdits(input, out var baseEdits, out var error) || baseEdits is null)
+        {
+            SettingsValidationError = error ?? "Invalid settings.";
+            StatusText = SettingsValidationError;
+            return;
+        }
+
+        var edits = baseEdits with
+        {
+            CheckInsEnabled = CheckInsEnabled,
+            MorningCheckInTime = morningTime,
+            EveningCheckInTime = eveningTime,
+            CheckInDays = BuildCheckInDays()
+        };
+
+        SettingsValidationError = string.Empty;
+        var saved = await _settingsViewModel.SaveAsync(edits);
+        ApplySettingsToFields(saved);
         StatusText = "Settings saved";
     }
 
     private async Task LoadAsync()
     {
-        var settings = await _settingsRepository.GetAsync();
-        if (settings is not null)
-        {
-            MonitoringEnabled = settings.MonitoringEnabled;
-            AutoStart = settings.AutoStartWithWindows;
-            LifeProfile = settings.LifeProfile;
-            CheckInsEnabled = settings.CheckInsEnabled;
-            MorningCheckInTime = settings.MorningCheckInTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            EveningCheckInTime = settings.EveningCheckInTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            ApplyCheckInDays(settings.CheckInDays);
-        }
+        var settings = await _settingsViewModel.LoadAsync();
+        ApplySettingsToFields(settings);
 
         await Goals.LoadAsync();
 
@@ -188,6 +213,24 @@ public partial class MainViewModel : ObservableObject
         CheckInFriday = days.HasFlag(CheckInDays.Friday);
         CheckInSaturday = days.HasFlag(CheckInDays.Saturday);
         CheckInSunday = days.HasFlag(CheckInDays.Sunday);
+    }
+
+    private void ApplySettingsToFields(UserSettings settings)
+    {
+        MonitoringEnabled = settings.MonitoringEnabled;
+        AutoStart = settings.AutoStartWithWindows;
+        LifeProfile = settings.LifeProfile;
+        CheckInsEnabled = settings.CheckInsEnabled;
+        MorningCheckInTime = settings.MorningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        EveningCheckInTime = settings.EveningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        ApplyCheckInDays(settings.CheckInDays);
+        WorkDayStartText = settings.WorkDayStart.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        WorkDayEndText = settings.WorkDayEnd.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        InterventionCooldownMinutesText = settings.InterventionCooldownMinutes.ToString(CultureInfo.InvariantCulture);
+        MaxInterventionsPerHourText = settings.MaxInterventionsPerHour.ToString(CultureInfo.InvariantCulture);
+        QuietHoursStartText = settings.QuietHoursStart?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
+        QuietHoursEndText = settings.QuietHoursEnd?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
+        SettingsValidationError = string.Empty;
     }
 
     private void OnMonitoringStateChanged(bool isRunning)

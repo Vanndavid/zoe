@@ -1,0 +1,264 @@
+using System.Globalization;
+using Zoe.Domain.Entities;
+using Zoe.Domain.Enums;
+
+namespace Zoe.Application.Services;
+
+public sealed record SettingsEdits
+{
+    public bool? MonitoringEnabled { get; init; }
+
+    public bool? AutoStartWithWindows { get; init; }
+
+    public TimeOnly? WorkDayStart { get; init; }
+
+    public TimeOnly? WorkDayEnd { get; init; }
+
+    public string? LifeProfile { get; init; }
+
+    public int? InterventionCooldownMinutes { get; init; }
+
+    public bool? CheckInsEnabled { get; init; }
+
+    public TimeOnly? MorningCheckInTime { get; init; }
+
+    public TimeOnly? EveningCheckInTime { get; init; }
+
+    public CheckInDays? CheckInDays { get; init; }
+
+    public int? MaxInterventionsPerHour { get; init; }
+
+    public TimeOnly? QuietHoursStart { get; init; }
+
+    public TimeOnly? QuietHoursEnd { get; init; }
+
+    public bool ClearQuietHours { get; init; }
+
+    public DateTimeOffset? UpdatedAt { get; init; }
+}
+
+public sealed record SettingsFormInput(
+    bool MonitoringEnabled,
+    bool AutoStartWithWindows,
+    string LifeProfile,
+    string WorkDayStart,
+    string WorkDayEnd,
+    string InterventionCooldownMinutes,
+    string MaxInterventionsPerHour,
+    string QuietHoursStart,
+    string QuietHoursEnd);
+
+public static class UserSettingsEditor
+{
+    public const int MinCooldownMinutes = 5;
+    public const int MaxCooldownMinutes = 240;
+    public const int MinInterventionsPerHour = 1;
+    public const int MaxInterventionsPerHour = 10;
+
+    private const string TimeFormat = "HH:mm";
+
+    public static UserSettings Apply(UserSettings current, SettingsEdits edits, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(edits);
+
+        var workDayStart = edits.WorkDayStart ?? current.WorkDayStart;
+        var workDayEnd = edits.WorkDayEnd ?? current.WorkDayEnd;
+        if (workDayStart == workDayEnd)
+        {
+            throw new ArgumentException("Work day start and end must be different.", nameof(edits));
+        }
+
+        var cooldown = edits.InterventionCooldownMinutes ?? current.InterventionCooldownMinutes;
+        if (cooldown < MinCooldownMinutes || cooldown > MaxCooldownMinutes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                cooldown,
+                $"Intervention cooldown must be between {MinCooldownMinutes} and {MaxCooldownMinutes} minutes.");
+        }
+
+        var maxPerHour = edits.MaxInterventionsPerHour ?? current.MaxInterventionsPerHour;
+        if (maxPerHour < MinInterventionsPerHour || maxPerHour > MaxInterventionsPerHour)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                maxPerHour,
+                $"Maximum interventions per hour must be between {MinInterventionsPerHour} and {MaxInterventionsPerHour}.");
+        }
+
+        TimeOnly? quietStart;
+        TimeOnly? quietEnd;
+        if (edits.ClearQuietHours)
+        {
+            if (edits.QuietHoursStart.HasValue || edits.QuietHoursEnd.HasValue)
+            {
+                throw new ArgumentException(
+                    "Cannot specify quiet hours while clearing them.",
+                    nameof(edits));
+            }
+
+            quietStart = null;
+            quietEnd = null;
+        }
+        else
+        {
+            quietStart = edits.QuietHoursStart ?? current.QuietHoursStart;
+            quietEnd = edits.QuietHoursEnd ?? current.QuietHoursEnd;
+        }
+
+        if (quietStart.HasValue != quietEnd.HasValue)
+        {
+            throw new ArgumentException(
+                "Quiet hours must have both a start and an end time, or neither.",
+                nameof(edits));
+        }
+
+        if (quietStart.HasValue && quietEnd.HasValue && quietStart.Value == quietEnd.Value)
+        {
+            throw new ArgumentException(
+                "Quiet hours start and end must be different.",
+                nameof(edits));
+        }
+
+        var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
+
+        return new UserSettings
+        {
+            Id = current.Id,
+            MonitoringEnabled = edits.MonitoringEnabled ?? current.MonitoringEnabled,
+            AutoStartWithWindows = edits.AutoStartWithWindows ?? current.AutoStartWithWindows,
+            WorkDayStart = workDayStart,
+            WorkDayEnd = workDayEnd,
+            LifeProfile = edits.LifeProfile ?? current.LifeProfile,
+            InterventionCooldownMinutes = cooldown,
+            CheckInsEnabled = edits.CheckInsEnabled ?? current.CheckInsEnabled,
+            MorningCheckInTime = edits.MorningCheckInTime ?? current.MorningCheckInTime,
+            EveningCheckInTime = edits.EveningCheckInTime ?? current.EveningCheckInTime,
+            CheckInDays = edits.CheckInDays ?? current.CheckInDays,
+            MaxInterventionsPerHour = maxPerHour,
+            QuietHoursStart = quietStart,
+            QuietHoursEnd = quietEnd,
+            UpdatedAt = updatedAt
+        };
+    }
+
+    public static bool TryBuildEdits(
+        SettingsFormInput input,
+        out SettingsEdits? edits,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        edits = null;
+        error = null;
+
+        if (!TryParseTime(input.WorkDayStart, out var workDayStart))
+        {
+            error = "Work day start must be in HH:mm format (e.g. 09:00).";
+            return false;
+        }
+
+        if (!TryParseTime(input.WorkDayEnd, out var workDayEnd))
+        {
+            error = "Work day end must be in HH:mm format (e.g. 17:00).";
+            return false;
+        }
+
+        if (workDayStart == workDayEnd)
+        {
+            error = "Work day start and end must be different.";
+            return false;
+        }
+
+        if (!int.TryParse(
+                input.InterventionCooldownMinutes?.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var cooldown) ||
+            cooldown < MinCooldownMinutes ||
+            cooldown > MaxCooldownMinutes)
+        {
+            error = $"Cooldown must be a whole number between {MinCooldownMinutes} and {MaxCooldownMinutes} minutes.";
+            return false;
+        }
+
+        if (!int.TryParse(
+                input.MaxInterventionsPerHour?.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var maxPerHour) ||
+            maxPerHour < MinInterventionsPerHour ||
+            maxPerHour > MaxInterventionsPerHour)
+        {
+            error = $"Max nudges per hour must be a whole number between {MinInterventionsPerHour} and {MaxInterventionsPerHour}.";
+            return false;
+        }
+
+        var quietStartRaw = input.QuietHoursStart?.Trim() ?? string.Empty;
+        var quietEndRaw = input.QuietHoursEnd?.Trim() ?? string.Empty;
+        var hasQuietStart = quietStartRaw.Length > 0;
+        var hasQuietEnd = quietEndRaw.Length > 0;
+
+        TimeOnly? quietStart = null;
+        TimeOnly? quietEnd = null;
+        var clearQuietHours = false;
+
+        if (!hasQuietStart && !hasQuietEnd)
+        {
+            clearQuietHours = true;
+        }
+        else if (hasQuietStart != hasQuietEnd)
+        {
+            error = "Quiet hours must have both a start and an end time, or leave both blank.";
+            return false;
+        }
+        else
+        {
+            if (!TryParseTime(quietStartRaw, out var parsedQuietStart))
+            {
+                error = "Quiet hours start must be in HH:mm format (e.g. 22:00).";
+                return false;
+            }
+
+            if (!TryParseTime(quietEndRaw, out var parsedQuietEnd))
+            {
+                error = "Quiet hours end must be in HH:mm format (e.g. 07:00).";
+                return false;
+            }
+
+            if (parsedQuietStart == parsedQuietEnd)
+            {
+                error = "Quiet hours start and end must be different.";
+                return false;
+            }
+
+            quietStart = parsedQuietStart;
+            quietEnd = parsedQuietEnd;
+        }
+
+        edits = new SettingsEdits
+        {
+            MonitoringEnabled = input.MonitoringEnabled,
+            AutoStartWithWindows = input.AutoStartWithWindows,
+            LifeProfile = input.LifeProfile ?? string.Empty,
+            WorkDayStart = workDayStart,
+            WorkDayEnd = workDayEnd,
+            InterventionCooldownMinutes = cooldown,
+            MaxInterventionsPerHour = maxPerHour,
+            QuietHoursStart = quietStart,
+            QuietHoursEnd = quietEnd,
+            ClearQuietHours = clearQuietHours
+        };
+
+        return true;
+    }
+
+    private static bool TryParseTime(string? value, out TimeOnly time) =>
+        TimeOnly.TryParseExact(
+            value?.Trim(),
+            TimeFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out time);
+}

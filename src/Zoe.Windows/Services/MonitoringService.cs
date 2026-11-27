@@ -73,4 +73,15 @@ public static class WindowsServiceCollectionExtensions
         services.AddSingleton<IMonitoringService, MonitoringService>();
         return services;
     }
+
+    public static IServiceCollection AddZoeWindowsAutoStart(this IServiceCollection services)
+    {
+        services.AddSingleton<IRunKey, RegistryRunKey>();
+        services.AddSingleton<AutoStartSync>(provider => new AutoStartSync(
+            provider.GetRequiredService<IRunKey>(),
+            provider.GetRequiredService<ILogger<AutoStartSync>>()));
+        services.AddSingleton<IAutoStartSync>(provider => provider.GetRequiredService<AutoStartSync>());
+        services.AddHostedService<AutoStartSyncStartupService>();
+        return services;
+    }
 }

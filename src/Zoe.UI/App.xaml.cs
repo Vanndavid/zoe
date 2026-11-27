@@ -69,6 +69,7 @@ public partial class App : System.Windows.Application
                     services.AddZoeBackups();
                     services.AddZoeAi();
                     services.AddZoeWindowsMonitoring();
+                    services.AddZoeWindowsAutoStart();
                     services.AddZoeCoachingLoop(context.Configuration);
                     services.AddHostedService<MonitoringAutoStartService>();
                     services.AddSingleton<INotificationService, ToastNotificationService>();

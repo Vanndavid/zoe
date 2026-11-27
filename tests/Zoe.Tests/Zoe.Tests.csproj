@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\src\Zoe.Application\Zoe.Application.csproj" />
     <ProjectReference Include="..\..\src\Zoe.Domain\Zoe.Domain.csproj" />
     <ProjectReference Include="..\..\src\Zoe.AI\Zoe.AI.csproj" />
+    <ProjectReference Include="..\..\src\Zoe.Windows\Zoe.Windows.csproj" />
   </ItemGroup>
 
 </Project>

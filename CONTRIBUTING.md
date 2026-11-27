@@ -121,7 +121,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `IdleStarted` / `IdleEnded` | `IdleMonitor` (*now*); #17 adds `idleSince` to `IdleStarted` | — / `idleSince` |
 | `InterventionTriggered` | `InterventionDeliveryService` (*now*); #35 adds `interventionId`, `commitmentId` | `action`, `message`, `delivered` |
 | `GoalUpdated` / `GoalCompleted` | #19 | `goalId` |
-| `UserReflection` | #42, on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
+| `UserReflection` | `ReflectionService` (*now*), on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
 | `CommitmentCreated` | #10 | `commitmentId`, `localDate`, `source` |
 | `CommitmentResolved` | #10 | `commitmentId`, `status` |
 | `PromptShown` | `IPromptService` (*now*) | `kind`, `referenceId` |

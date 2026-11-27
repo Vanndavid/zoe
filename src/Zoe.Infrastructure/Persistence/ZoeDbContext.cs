@@ -22,6 +22,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<Memory> Memories => Set<Memory>();
 
+    public DbSet<Reflection> Reflections => Set<Reflection>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -93,6 +95,21 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(memory => memory.LastReferencedAt).HasConversion(nullableDateTimeOffsetConverter);
             entity.HasIndex(memory => memory.Category);
             entity.HasIndex(memory => memory.RelevanceScore);
+        });
+
+        modelBuilder.Entity<Reflection>(entity =>
+        {
+            entity.ToTable("Reflections");
+            entity.HasKey(reflection => reflection.Id);
+            entity.Property(reflection => reflection.LocalDate).IsRequired();
+            entity.Property(reflection => reflection.Kind).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(reflection => reflection.Prompt).HasMaxLength(2000);
+            entity.Property(reflection => reflection.Text).HasMaxLength(8000).IsRequired();
+            entity.Property(reflection => reflection.Draft).HasMaxLength(8000);
+            entity.Property(reflection => reflection.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.Property(reflection => reflection.UpdatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(reflection => reflection.LocalDate);
+            entity.HasIndex(reflection => reflection.Kind);
         });
     }
 }

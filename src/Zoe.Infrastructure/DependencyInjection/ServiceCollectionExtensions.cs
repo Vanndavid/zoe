@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGoalRepository, SqliteGoalRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
+        services.AddSingleton<IReflectionRepository, SqliteReflectionRepository>();
 
         services.AddScoped<IContextService, ContextService>();
         services.AddScoped<ITimelineService, TimelineService>();
@@ -45,6 +46,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRuleEngine, RuleEngine>();
         services.AddScoped<IDecisionEngine, DecisionEngine>();
         services.AddScoped<IMemoryService, MemoryService>();
+        services.AddScoped<IReflectionService, ReflectionService>();
         services.AddScoped<IDataExportService, DataExportService>();
         services.AddScoped<IInterventionDeliveryService, InterventionDeliveryService>();
 

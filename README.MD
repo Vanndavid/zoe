@@ -66,6 +66,10 @@ Data, logs, and backups live under `%LOCALAPPDATA%\Zoe` (overrideable with `ZOE_
 
 While monitoring is running, Zoe checks every minute whether to intervene and shows a Windows toast when it does. It stays quiet while you are idle, outside work hours (default 09:00–17:00), during deep work, and for 15 minutes after each intervention (max 3 per hour). The check interval is `Coaching:EvaluationIntervalSeconds` in `src/Zoe.UI/appsettings.json`.
 
+## Daily check-in
+
+On each check-in day (weekdays by default; change the days and times under **Settings → Daily Check-ins**), Zoe asks in the morning for the one thing that matters today, with a line about how the previous check-in day went. Your answer becomes a commitment due at the evening check-in, when Zoe asks whether you did it: **Yes**, **Partly**, **No**, or **Move it** to the next check-in day, with an optional note on what got in the way. If the day had no commitment, the evening check-in offers to set one for tomorrow instead. The **Today** strip at the top of the window shows today's commitments and how they went, and lets you set the day's one thing yourself if you missed the morning toast.
+
 ## Activity rules
 
 One classifier decides what each activity is (Work, Learning, Admin, Communication, Leisure, Distraction or Unclassified) and, optionally, which goal it serves. It reads the rules under **Settings → Activity rules**: each matches an app's process name, a window-title substring (or a regular expression after `re:`), or both. They're tried from the top and the first match wins. Zoe starts with rules for common developer tools, games and chat apps, and treats a browser as Work only on GitHub, Stack Overflow or docs pages, and as a Distraction on Reddit or YouTube. Anything else stays Unclassified instead of counting against you. Focus time, goal alignment, nudges and memories all use these categories, and editing a rule relabels the last 30 days.

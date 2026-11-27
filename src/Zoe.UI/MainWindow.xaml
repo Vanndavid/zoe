@@ -3,10 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Zoe — AI Mentor"
         Icon="pack://application:,,,/Assets/zoe.ico"
-        Height="600" Width="900"
+        Height="680" Width="900"
         WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -19,7 +23,30 @@
                     Margin="24,0,0,0" Padding="12,4"/>
         </StackPanel>
 
-        <TabControl Grid.Row="1">
+        <Border Grid.Row="1" DataContext="{Binding Today}" BorderBrush="#33808080" BorderThickness="1"
+                CornerRadius="4" Padding="12,8" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{Binding Heading}" FontWeight="Bold" Margin="0,0,0,4"/>
+                <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,2">
+                                <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Width="80" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                            Visibility="{Binding CanCommit, Converter={StaticResource BooleanToVisibility}}">
+                    <TextBox Text="{Binding NewCommitmentText, UpdateSourceTrigger=PropertyChanged}" Width="420" Padding="4,2" Margin="0,0,8,0"/>
+                    <Button Content="Commit" Command="{Binding CommitCommand}" Padding="12,4"/>
+                </StackPanel>
+                <TextBlock Text="{Binding StatusText}" Opacity="0.7" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <TabControl Grid.Row="2">
             <TabItem Header="Timeline">
                 <ListView ItemsSource="{Binding TimelineItems}" Margin="8">
                     <ListView.View>
@@ -261,6 +288,6 @@
             </TabItem>
         </TabControl>
 
-        <TextBlock Grid.Row="2" Text="{Binding StatusText}" Opacity="0.6" Margin="0,8,0,0"/>
+        <TextBlock Grid.Row="3" Text="{Binding StatusText}" Opacity="0.6" Margin="0,8,0,0"/>
     </Grid>
 </Window>

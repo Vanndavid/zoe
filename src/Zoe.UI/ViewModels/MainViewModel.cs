@@ -25,9 +25,11 @@ public partial class MainViewModel : ObservableObject
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel,
-        ActivityRulesViewModel activityRulesViewModel)
+        ActivityRulesViewModel activityRulesViewModel,
+        TodayCommitmentViewModel todayCommitmentViewModel)
     {
         ActivityRules = activityRulesViewModel;
+        Today = todayCommitmentViewModel;
         _monitoringController = monitoringController;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
@@ -55,6 +57,8 @@ public partial class MainViewModel : ObservableObject
     public SettingsViewModel Settings => _settingsViewModel;
 
     public ActivityRulesViewModel ActivityRules { get; }
+
+    public TodayCommitmentViewModel Today { get; }
 
     [ObservableProperty]
     private string _monitoringButtonText = "Start Monitoring";
@@ -183,6 +187,7 @@ public partial class MainViewModel : ObservableObject
         var settings = await _settingsViewModel.LoadAsync();
         ApplySettingsToFields(settings);
 
+        await Today.LoadAsync();
         await Goals.LoadAsync();
         await ActivityRules.LoadAsync();
 

@@ -29,6 +29,30 @@ public static class CheckInSchedule
         return (settings.CheckInDays & flag) != 0;
     }
 
+    /// <summary>The first check-in day after <paramref name="date"/> (the next day when no days are set).</summary>
+    public static DateOnly NextCheckInDay(UserSettings settings, DateOnly date) =>
+        FindCheckInDay(settings, date, step: 1) ?? date.AddDays(1);
+
+    /// <summary>The last check-in day before <paramref name="date"/>, or null when no days are set.</summary>
+    public static DateOnly? PreviousCheckInDay(UserSettings settings, DateOnly date) =>
+        FindCheckInDay(settings, date, step: -1);
+
+    private static DateOnly? FindCheckInDay(UserSettings settings, DateOnly date, int step)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        for (var offset = 1; offset <= 7; offset++)
+        {
+            var candidate = date.AddDays(offset * step);
+            if (IsCheckInDay(settings, candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     public static DateTimeOffset ScheduledAt(
         UserSettings settings,
         CheckInKind kind,

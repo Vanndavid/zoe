@@ -8,6 +8,7 @@ using Serilog;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Application.Services.ActivityRules;
+using Zoe.Application.Services.CheckIns;
 using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
 using Zoe.Infrastructure.Persistence;
@@ -67,6 +68,13 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IPromptDispatcher, PromptDispatcher>();
         services.AddScoped<IPromptResponseHandler, DebugPromptResponseHandler>();
+
+        // Daily check-in (Stage 1b). The scheduler that runs them is added by AddZoeCheckIns.
+        services.AddScoped<ICheckInHandler, MorningCheckInHandler>();
+        services.AddScoped<ICheckInHandler, EveningCheckInHandler>();
+        services.AddScoped<IPromptResponseHandler, MorningCheckInResponseHandler>();
+        services.AddScoped<IPromptResponseHandler, EveningCheckInResponseHandler>();
+        services.AddScoped<IPromptResponseHandler, EveningNoneResponseHandler>();
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();

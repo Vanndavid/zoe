@@ -1,5 +1,7 @@
 # Zoe — AI Personal Mentor
 
+[![CI](https://github.com/Vanndavid/zoe/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanndavid/zoe/actions/workflows/ci.yml)
+
 Zoe is a Windows desktop AI mentor that observes your digital behavior, compares it against your goals, and intervenes at the right moment with evidence-based coaching.
 
 ## Architecture

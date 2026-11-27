@@ -142,6 +142,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Work hours (HH:mm)" VerticalAlignment="Center" Margin="0,4"/>
@@ -165,6 +166,11 @@
                             <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding MaxInterventionsPerHourText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" Padding="4,2"/>
                             <TextBlock Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Text="1 to 10 per hour"
                                        VerticalAlignment="Center" Opacity="0.65" Margin="12,4,0,4"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Keep raw activity (days)" VerticalAlignment="Center" Margin="0,4"/>
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding RawEventRetentionDaysText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4" Padding="4,2"/>
+                            <TextBlock Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="3" Text="Older window and idle events are folded into daily spans. 0 keeps them forever; otherwise 30 to 3650."
+                                       VerticalAlignment="Center" Opacity="0.65" Margin="12,4,0,4" TextWrapping="Wrap"/>
                         </Grid>
 
                         <TextBlock Text="Life Profile (tell Zoe how you live and what you want)" Margin="0,12,0,4"/>
@@ -236,6 +242,29 @@
                             <Button Content="Move down" Command="{Binding ActivityRules.MoveDownCommand}" Padding="12,4" Margin="0,0,8,4"/>
                         </WrapPanel>
                         <TextBlock Text="{Binding ActivityRules.StatusText}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"/>
+
+                        <Separator Margin="0,16"/>
+
+                        <TextBlock Text="Data" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <StackPanel DataContext="{Binding Data}">
+                            <TextBlock Text="Export everything to one file. With a password the file is encrypted; without one it's plain JSON. Import only works while Zoe has no data yet, and replaces the settings and rules."
+                                       Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="Password (optional)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <PasswordBox x:Name="DataPasswordBox" Width="200" Margin="0,0,8,0" Padding="4,2"/>
+                                <Button Content="Export…" Command="{Binding ExportCommand}"
+                                        CommandParameter="{Binding ElementName=DataPasswordBox}" Padding="12,4" Margin="0,0,8,0"/>
+                                <Button Content="Import…" Command="{Binding ImportCommand}"
+                                        CommandParameter="{Binding ElementName=DataPasswordBox}" Padding="12,4"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock Text="Daily backup" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" Width="260" Margin="0,0,8,0"/>
+                                <Button Content="Refresh" Command="{Binding RefreshBackupsCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                                <Button Content="Restore…" Command="{Binding RestoreBackupCommand}" Padding="12,4"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
 
                         <Separator Margin="0,16"/>
 

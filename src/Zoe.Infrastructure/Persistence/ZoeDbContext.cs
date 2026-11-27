@@ -119,6 +119,10 @@ public sealed class ZoeDbContext : DbContext
                 .ValueGeneratedNever();
             entity.Property(settings => settings.QuietHoursStart).HasConversion(nullableTimeOnlyConverter);
             entity.Property(settings => settings.QuietHoursEnd).HasConversion(nullableTimeOnlyConverter);
+            entity.Property(settings => settings.RawEventRetentionDays)
+                .HasDefaultValue(180)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.LastVacuumAt).HasConversion(nullableDateTimeOffsetConverter);
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

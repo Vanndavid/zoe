@@ -64,6 +64,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IReflectionService, ReflectionService>();
         services.AddScoped<ICommitmentService, CommitmentService>();
         services.AddScoped<IDataExportService, DataExportService>();
+        services.TryAddSingleton<IBackupProtector>(_ => BackupProtectors.ForCurrentPlatform());
+        services.AddSingleton<IDatabaseRestoreService, DatabaseRestoreService>();
         services.AddScoped<IInterventionDeliveryService, InterventionDeliveryService>();
 
         services.AddSingleton<IPromptDispatcher, PromptDispatcher>();
@@ -114,7 +116,18 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddZoeBackups(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IBackupProtector>(_ => BackupProtectors.ForCurrentPlatform());
         services.AddHostedService<DatabaseBackupService>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the daily compaction of old raw events (and the monthly VACUUM). Intended for the WPF app only.
+    /// </summary>
+    public static IServiceCollection AddZoeDataCompaction(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHostedService<DataCompactionService>();
         return services;
     }
 

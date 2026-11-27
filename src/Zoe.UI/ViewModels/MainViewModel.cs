@@ -26,10 +26,13 @@ public partial class MainViewModel : ObservableObject
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel,
         ActivityRulesViewModel activityRulesViewModel,
-        TodayCommitmentViewModel todayCommitmentViewModel)
+        TodayCommitmentViewModel todayCommitmentViewModel,
+        DataViewModel dataViewModel)
     {
         ActivityRules = activityRulesViewModel;
         Today = todayCommitmentViewModel;
+        Data = dataViewModel;
+        Data.DataReplaced += () => _ = LoadAsync();
         _monitoringController = monitoringController;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
@@ -59,6 +62,8 @@ public partial class MainViewModel : ObservableObject
     public ActivityRulesViewModel ActivityRules { get; }
 
     public TodayCommitmentViewModel Today { get; }
+
+    public DataViewModel Data { get; }
 
     [ObservableProperty]
     private string _monitoringButtonText = "Start Monitoring";
@@ -124,6 +129,9 @@ public partial class MainViewModel : ObservableObject
     private string _quietHoursEndText = string.Empty;
 
     [ObservableProperty]
+    private string _rawEventRetentionDaysText = "180";
+
+    [ObservableProperty]
     private string _settingsValidationError = string.Empty;
 
     [RelayCommand]
@@ -159,7 +167,8 @@ public partial class MainViewModel : ObservableObject
             InterventionCooldownMinutesText,
             MaxInterventionsPerHourText,
             QuietHoursStartText,
-            QuietHoursEndText);
+            QuietHoursEndText,
+            RawEventRetentionDaysText);
 
         if (!UserSettingsEditor.TryBuildEdits(input, out var baseEdits, out var error) || baseEdits is null)
         {
@@ -190,6 +199,7 @@ public partial class MainViewModel : ObservableObject
         await Today.LoadAsync();
         await Goals.LoadAsync();
         await ActivityRules.LoadAsync();
+        await Data.LoadAsync();
 
         ApplyMonitoringState(_monitoringController.IsRunning);
         await RefreshTimelineAsync();
@@ -242,6 +252,7 @@ public partial class MainViewModel : ObservableObject
         MaxInterventionsPerHourText = settings.MaxInterventionsPerHour.ToString(CultureInfo.InvariantCulture);
         QuietHoursStartText = settings.QuietHoursStart?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
         QuietHoursEndText = settings.QuietHoursEnd?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
+        RawEventRetentionDaysText = settings.RawEventRetentionDays.ToString(CultureInfo.InvariantCulture);
         SettingsValidationError = string.Empty;
     }
 

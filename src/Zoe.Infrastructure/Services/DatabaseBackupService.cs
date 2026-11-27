@@ -2,11 +2,13 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Zoe.Application.Interfaces;
 
 namespace Zoe.Infrastructure.Services;
 
 /// <summary>
-/// Periodically backs up the live SQLite database using the online backup API and prunes old backups.
+/// Periodically backs up the live SQLite database using the online backup API, encrypts the copy
+/// (DPAPI on Windows, as <c>.db.dpapi</c>) and prunes old backups.
 /// </summary>
 public sealed class DatabaseBackupService : BackgroundService
 {
@@ -15,31 +17,37 @@ public sealed class DatabaseBackupService : BackgroundService
     public const int DefaultRetainedBackups = 7;
 
     private const string BackupPrefix = "zoe-";
-    private const string BackupExtension = ".db";
     private const string TimestampFormat = "yyyyMMdd-HHmm";
+
+    // Older backups are plain .db files; newer ones on Windows are DPAPI-encrypted.
+    private static readonly string[] KnownExtensions = [".db.dpapi", ".db"];
 
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DatabaseBackupService> _logger;
+    private readonly IBackupProtector _protector;
     private readonly TimeSpan _checkInterval;
     private readonly TimeSpan _maxBackupAge;
     private readonly int _retainedBackups;
 
     public DatabaseBackupService(
         TimeProvider timeProvider,
-        ILogger<DatabaseBackupService> logger)
-        : this(timeProvider, logger, DefaultCheckInterval, DefaultMaxBackupAge, DefaultRetainedBackups)
+        ILogger<DatabaseBackupService> logger,
+        IBackupProtector protector)
+        : this(timeProvider, logger, protector, DefaultCheckInterval, DefaultMaxBackupAge, DefaultRetainedBackups)
     {
     }
 
     public DatabaseBackupService(
         TimeProvider timeProvider,
         ILogger<DatabaseBackupService> logger,
+        IBackupProtector protector,
         TimeSpan checkInterval,
         TimeSpan maxBackupAge,
         int retainedBackups)
     {
         _timeProvider = timeProvider;
         _logger = logger;
+        _protector = protector;
         _checkInterval = checkInterval;
         _maxBackupAge = maxBackupAge;
         _retainedBackups = retainedBackups;
@@ -67,8 +75,9 @@ public sealed class DatabaseBackupService : BackgroundService
 
             var destinationPath = Path.Combine(
                 backupsDirectory,
-                $"{BackupPrefix}{now.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture)}{BackupExtension}");
+                $"{BackupPrefix}{now.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture)}{_protector.Extension}");
             var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
+            var encryptedTempPath = $"{tempPath}.enc";
 
             try
             {
@@ -95,11 +104,22 @@ public sealed class DatabaseBackupService : BackgroundService
                     source.BackupDatabase(destination);
                 }
 
-                File.Move(tempPath, destinationPath, overwrite: true);
+                if (_protector.IsEncrypting)
+                {
+                    var encrypted = _protector.Protect(await File.ReadAllBytesAsync(tempPath, cancellationToken));
+                    await File.WriteAllBytesAsync(encryptedTempPath, encrypted, cancellationToken);
+                    File.Move(encryptedTempPath, destinationPath, overwrite: true);
+                    File.Delete(tempPath);
+                }
+                else
+                {
+                    File.Move(tempPath, destinationPath, overwrite: true);
+                }
             }
             catch
             {
                 TryDeleteFile(tempPath);
+                TryDeleteFile(encryptedTempPath);
                 throw;
             }
 
@@ -147,11 +167,24 @@ public sealed class DatabaseBackupService : BackgroundService
         }
     }
 
+    /// <summary>All backups in the directory, encrypted or not, newest first.</summary>
+    public static IReadOnlyList<BackupInfo> ListBackups(string backupsDirectory) =>
+        GetExistingBackups(backupsDirectory)
+            .Select(backup => new BackupInfo(
+                backup.Path,
+                backup.Timestamp,
+                IsEncrypted: !backup.Path.EndsWith(".db", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
     private static List<(string Path, DateTimeOffset Timestamp)> GetExistingBackups(string backupsDirectory)
     {
         var results = new List<(string Path, DateTimeOffset Timestamp)>();
+        if (!Directory.Exists(backupsDirectory))
+        {
+            return results;
+        }
 
-        foreach (var filePath in Directory.EnumerateFiles(backupsDirectory, $"{BackupPrefix}*{BackupExtension}"))
+        foreach (var filePath in Directory.EnumerateFiles(backupsDirectory, $"{BackupPrefix}*"))
         {
             var fileName = Path.GetFileName(filePath);
             if (TryParseBackupTimestamp(fileName, out var timestamp))
@@ -168,13 +201,13 @@ public sealed class DatabaseBackupService : BackgroundService
     {
         timestamp = default;
 
-        if (!fileName.StartsWith(BackupPrefix, StringComparison.OrdinalIgnoreCase) ||
-            !fileName.EndsWith(BackupExtension, StringComparison.OrdinalIgnoreCase))
+        var extension = KnownExtensions.FirstOrDefault(ext => fileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
+        if (extension is null || !fileName.StartsWith(BackupPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        var stamp = fileName[BackupPrefix.Length..^BackupExtension.Length];
+        var stamp = fileName[BackupPrefix.Length..^extension.Length];
         return DateTimeOffset.TryParseExact(
             stamp,
             TimestampFormat,

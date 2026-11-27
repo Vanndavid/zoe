@@ -34,6 +34,13 @@ public sealed record SettingsEdits
 
     public bool ClearQuietHours { get; init; }
 
+    public int? RawEventRetentionDays { get; init; }
+
+    // Set by the compaction job, not the Settings form.
+    public DateOnly? CompactedThrough { get; init; }
+
+    public DateTimeOffset? LastVacuumAt { get; init; }
+
     public DateTimeOffset? UpdatedAt { get; init; }
 }
 
@@ -46,7 +53,8 @@ public sealed record SettingsFormInput(
     string InterventionCooldownMinutes,
     string MaxInterventionsPerHour,
     string QuietHoursStart,
-    string QuietHoursEnd);
+    string QuietHoursEnd,
+    string RawEventRetentionDays = "");
 
 public static class UserSettingsEditor
 {
@@ -54,6 +62,8 @@ public static class UserSettingsEditor
     public const int MaxCooldownMinutes = 240;
     public const int MinInterventionsPerHour = 1;
     public const int MaxInterventionsPerHour = 10;
+    public const int MinRawEventRetentionDays = 30;
+    public const int MaxRawEventRetentionDays = 3650;
 
     private const string TimeFormat = "HH:mm";
 
@@ -121,6 +131,15 @@ public static class UserSettingsEditor
                 nameof(edits));
         }
 
+        var retention = edits.RawEventRetentionDays ?? current.RawEventRetentionDays;
+        if (retention != 0 && (retention < MinRawEventRetentionDays || retention > MaxRawEventRetentionDays))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                retention,
+                $"Raw event retention must be 0 (keep forever) or between {MinRawEventRetentionDays} and {MaxRawEventRetentionDays} days.");
+        }
+
         var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
 
         return new UserSettings
@@ -139,6 +158,9 @@ public static class UserSettingsEditor
             MaxInterventionsPerHour = maxPerHour,
             QuietHoursStart = quietStart,
             QuietHoursEnd = quietEnd,
+            RawEventRetentionDays = retention,
+            CompactedThrough = edits.CompactedThrough ?? current.CompactedThrough,
+            LastVacuumAt = edits.LastVacuumAt ?? current.LastVacuumAt,
             UpdatedAt = updatedAt
         };
     }
@@ -237,6 +259,22 @@ public static class UserSettingsEditor
             quietEnd = parsedQuietEnd;
         }
 
+        // Left blank, the retention setting stays as it is.
+        int? retention = null;
+        var retentionRaw = input.RawEventRetentionDays?.Trim() ?? string.Empty;
+        if (retentionRaw.Length > 0)
+        {
+            if (!int.TryParse(retentionRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedRetention) ||
+                (parsedRetention != 0 &&
+                 (parsedRetention < MinRawEventRetentionDays || parsedRetention > MaxRawEventRetentionDays)))
+            {
+                error = $"Keep raw activity for 0 days (forever) or between {MinRawEventRetentionDays} and {MaxRawEventRetentionDays} days.";
+                return false;
+            }
+
+            retention = parsedRetention;
+        }
+
         edits = new SettingsEdits
         {
             MonitoringEnabled = input.MonitoringEnabled,
@@ -248,7 +286,8 @@ public static class UserSettingsEditor
             MaxInterventionsPerHour = maxPerHour,
             QuietHoursStart = quietStart,
             QuietHoursEnd = quietEnd,
-            ClearQuietHours = clearQuietHours
+            ClearQuietHours = clearQuietHours,
+            RawEventRetentionDays = retention
         };
 
         return true;

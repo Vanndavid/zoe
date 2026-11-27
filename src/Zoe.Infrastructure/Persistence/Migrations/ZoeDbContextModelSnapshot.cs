@@ -452,11 +452,17 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<DateOnly?>("CompactedThrough")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("EveningCheckInTime")
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(648000000000L);
 
                     b.Property<int>("InterventionCooldownMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("LastVacuumAt")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("LifeProfile")
@@ -480,6 +486,10 @@ namespace Zoe.Infrastructure.Persistence.Migrations
 
                     b.Property<long?>("QuietHoursStart")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("RawEventRetentionDays")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(180);
 
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");

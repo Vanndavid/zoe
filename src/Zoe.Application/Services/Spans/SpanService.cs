@@ -13,17 +13,20 @@ public sealed class SpanService : ISpanService
     private readonly ISpanRepository _spanRepository;
     private readonly ISpanLabeler _labeler;
     private readonly TimeProvider _clock;
+    private readonly ISettingsRepository? _settingsRepository;
 
     public SpanService(
         IEventStore eventStore,
         ISpanRepository spanRepository,
         ISpanLabeler? labeler = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ISettingsRepository? settingsRepository = null)
     {
         _eventStore = eventStore;
         _spanRepository = spanRepository;
         _labeler = labeler ?? NullSpanLabeler.Instance;
         _clock = clock ?? TimeProvider.System;
+        _settingsRepository = settingsRepository;
     }
 
     public async Task<IReadOnlyList<ActivitySpan>> GetSpansAsync(
@@ -99,6 +102,14 @@ public sealed class SpanService : ISpanService
         DateOnly to,
         CancellationToken ct = default)
     {
+        // Compacted days no longer have their raw events, so their stored spans are all there is.
+        if (_settingsRepository is not null &&
+            (await _settingsRepository.GetAsync(ct))?.CompactedThrough is { } compactedThrough &&
+            from <= compactedThrough)
+        {
+            from = compactedThrough.AddDays(1);
+        }
+
         if (to < from)
         {
             return;

@@ -32,5 +32,13 @@ public sealed class UserSettings
 
     public TimeOnly? QuietHoursEnd { get; init; }
 
+    // Raw window and idle events older than this are compacted into stored spans. 0 keeps them forever.
+    public int RawEventRetentionDays { get; init; } = 180;
+
+    // The last local day whose raw events have been compacted; spans for it can't be rebuilt.
+    public DateOnly? CompactedThrough { get; init; }
+
+    public DateTimeOffset? LastVacuumAt { get; init; }
+
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

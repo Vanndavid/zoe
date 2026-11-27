@@ -24,7 +24,7 @@ public class DatabaseBackupServiceTests
         await SeedLiveDatabaseAsync("Ship reliable backups");
 
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 15, 9, 30, 0, TimeSpan.Zero));
-        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance);
+        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance, PlainBackupProtector.Instance);
 
         await service.RunOnceAsync();
 
@@ -48,7 +48,7 @@ public class DatabaseBackupServiceTests
 
         var start = new DateTimeOffset(2026, 4, 1, 8, 0, 0, TimeSpan.Zero);
         var clock = new FakeTimeProvider(start);
-        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance);
+        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance, PlainBackupProtector.Instance);
 
         // Day 1: no backups yet -> creates first backup.
         await service.RunOnceAsync();
@@ -98,7 +98,7 @@ public class DatabaseBackupServiceTests
     {
         using var scope = new ZoeDataDirectoryScope();
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 4, 1, 8, 0, 0, TimeSpan.Zero));
-        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance);
+        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance, PlainBackupProtector.Instance);
 
         await service.RunOnceAsync();
 
@@ -113,7 +113,7 @@ public class DatabaseBackupServiceTests
         await SeedLiveDatabaseAsync("Scheduled backup");
 
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero));
-        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance);
+        var service = new DatabaseBackupService(clock, NullLogger<DatabaseBackupService>.Instance, PlainBackupProtector.Instance);
 
         await service.StartAsync(CancellationToken.None);
         try

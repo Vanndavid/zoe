@@ -62,7 +62,9 @@ The WPF app provides a timeline view, goal management, settings (including life 
 Data, logs, and backups live under `%LOCALAPPDATA%\Zoe` (overrideable with `ZOE_DATA_DIR`):
 - `zoe.db` — SQLite database (any legacy `zoe.db` in the working or app folder is copied across on first run and renamed to `zoe.db.moved`)
 - `logs/zoe-yyyyMMdd.log` — daily rotating logs (14 days retained)
-- `backups/zoe-yyyyMMdd-HHmm.db` — daily online SQLite backups (7 newest retained)
+- `backups/zoe-yyyyMMdd-HHmm.db.dpapi` — daily online SQLite backups, encrypted with Windows DPAPI so only your Windows account can read them (7 newest retained). Restore one from **Settings → Data**.
+
+Raw window and idle events older than 180 days (change it with **Keep raw activity** in Settings; 0 keeps them forever) are folded into the daily activity spans and deleted, so the database stays small while stats for those days stay the same. **Settings → Data** also exports everything to one file, optionally encrypted with a password (AES-GCM), and imports such a file into a fresh install.
 
 While monitoring is running, Zoe checks every minute whether to intervene and shows a Windows toast when it does. It stays quiet while you are idle, outside work hours (default 09:00–17:00), during deep work, and for 15 minutes after each intervention (max 3 per hour). The check interval is `Coaching:EvaluationIntervalSeconds` in `src/Zoe.UI/appsettings.json`.
 
@@ -101,7 +103,7 @@ Every activity event follows a unified schema: `EventId`, `Timestamp`, `Source`,
 
 ## Privacy
 
-All data is stored locally in SQLite — activity events, goals, settings, and memories. Export and delete capabilities included. No cloud sync.
+All data is stored locally in SQLite — activity events, goals, settings, and memories. Export, import and delete capabilities included, and backups are encrypted at rest. No cloud sync.
 
 ## Next Steps
 

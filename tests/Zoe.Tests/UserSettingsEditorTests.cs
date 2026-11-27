@@ -24,6 +24,9 @@ public class UserSettingsEditorTests
         MaxInterventionsPerHour = 7,
         QuietHoursStart = new TimeOnly(21, 30),
         QuietHoursEnd = new TimeOnly(6, 30),
+        RawEventRetentionDays = 90,
+        CompactedThrough = new DateOnly(2026, 1, 31),
+        LastVacuumAt = new DateTimeOffset(2026, 4, 1, 3, 0, 0, TimeSpan.Zero),
         UpdatedAt = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)
     };
 
@@ -57,6 +60,9 @@ public class UserSettingsEditorTests
             (nameof(UserSettings.MaxInterventionsPerHour), new SettingsEdits { MaxInterventionsPerHour = 4 }, 4),
             (nameof(UserSettings.QuietHoursStart), new SettingsEdits { QuietHoursStart = new TimeOnly(22, 0) }, new TimeOnly(22, 0)),
             (nameof(UserSettings.QuietHoursEnd), new SettingsEdits { QuietHoursEnd = new TimeOnly(7, 0) }, new TimeOnly(7, 0)),
+            (nameof(UserSettings.RawEventRetentionDays), new SettingsEdits { RawEventRetentionDays = 0 }, 0),
+            (nameof(UserSettings.CompactedThrough), new SettingsEdits { CompactedThrough = new DateOnly(2026, 2, 28) }, new DateOnly(2026, 2, 28)),
+            (nameof(UserSettings.LastVacuumAt), new SettingsEdits { LastVacuumAt = new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero)),
             (nameof(UserSettings.UpdatedAt), new SettingsEdits { UpdatedAt = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero))
         };
 

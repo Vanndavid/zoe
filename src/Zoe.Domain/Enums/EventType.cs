@@ -15,5 +15,7 @@ public enum EventType
     ClipboardChanged,
     BrowserNavigation,
     ApplicationStarted,
-    ApplicationClosed
+    ApplicationClosed,
+    PromptShown,
+    PromptAnswered
 }

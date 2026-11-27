@@ -124,8 +124,8 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `UserReflection` | #42, on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
 | `CommitmentCreated` | #10 | `commitmentId`, `localDate`, `source` |
 | `CommitmentResolved` | #10 | `commitmentId`, `status` |
-| `PromptShown` | #11 | `kind`, `referenceId` |
-| `PromptAnswered` | #11 | `kind`, `referenceId`, `buttonId`, `hasText` |
+| `PromptShown` | `IPromptService` (*now*) | `kind`, `referenceId` |
+| `PromptAnswered` | `PromptDispatcher` (*now*) | `kind`, `referenceId`, `buttonId`, `hasText` |
 | `CheckInFired` | #12 | `kind`, `localDate` |
 | `MonitoringStarted` / `MonitoringStopped` | #17 | `sessionId` |
 | `SystemSuspended` / `SystemResumed` | #17 | — |

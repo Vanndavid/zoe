@@ -48,8 +48,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDataExportService, DataExportService>();
         services.AddScoped<IInterventionDeliveryService, InterventionDeliveryService>();
 
+        services.AddSingleton<IPromptDispatcher, PromptDispatcher>();
+        services.AddScoped<IPromptResponseHandler, DebugPromptResponseHandler>();
+
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();
+        services.AddSingleton<IPromptService, ConsolePromptService>();
 
         // Hosts with a system tray (the WPF app) register their own after this.
         services.AddSingleton<ITrayStatus, NullTrayStatus>();

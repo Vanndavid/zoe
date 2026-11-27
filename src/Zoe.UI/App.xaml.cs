@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Toolkit.Uwp.Notifications;
 using Zoe.AI.DependencyInjection;
 using Zoe.Application.Interfaces;
 using Zoe.Infrastructure.DependencyInjection;
@@ -19,6 +20,9 @@ namespace Zoe.UI;
 
 public partial class App : System.Windows.Application
 {
+    private const string TestPromptArg = "--test-prompt";
+
+    private readonly TaskCompletionSource _hostReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private SingleInstanceCoordinator? _singleInstance;
     private IHost? _host;
     private ILogger<App>? _logger;
@@ -31,60 +35,78 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         var options = StartupOptions.Parse(e.Args);
+        var wasToastActivated = ToastNotificationManagerCompat.WasCurrentProcessToastActivated();
+        var showTestPrompt = e.Args.Any(arg => string.Equals(arg, TestPromptArg, StringComparison.OrdinalIgnoreCase));
 
         _singleInstance = new SingleInstanceCoordinator();
         if (!_singleInstance.TryAcquirePrimary())
         {
-            _singleInstance.TrySignalPrimary();
+            if (!wasToastActivated)
+            {
+                _singleInstance.TrySignalPrimary();
+            }
+
             await _singleInstance.DisposeAsync();
             _singleInstance = null;
             Shutdown(0);
             return;
         }
 
-        _host = Host.CreateDefaultBuilder()
-            .ConfigureAppConfiguration(builder =>
-            {
-                builder.SetBasePath(AppContext.BaseDirectory);
-                builder.AddJsonFile("appsettings.json", optional: true);
-            })
-            .ConfigureServices((context, services) =>
-            {
-                services.AddZoeLogging();
-                services.AddZoeInfrastructure(context.Configuration);
-                services.AddZoeBackups();
-                services.AddZoeAi();
-                services.AddZoeWindowsMonitoring();
-                services.AddZoeCoachingLoop(context.Configuration);
-                services.AddHostedService<MonitoringAutoStartService>();
-                services.AddSingleton<INotificationService, ToastNotificationService>();
-                services.AddSingleton<MonitoringController>();
-                services.AddSingleton<TrayViewModel>(provider => new TrayViewModel(
-                    provider.GetRequiredService<MonitoringController>(),
-                    ShowMainWindow,
-                    QuitApplicationAsync));
-                services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
-                services.AddSingleton<MainViewModel>();
-                services.AddSingleton<TimelineViewModel>();
-                services.AddSingleton<SettingsViewModel>();
-            })
-            .Build();
+        ToastNotificationManagerCompat.OnActivated += OnToastActivated;
 
-        _logger = _host.Services.GetRequiredService<ILogger<App>>();
-        DispatcherUnhandledException += OnDispatcherUnhandledException;
-        AppDomain.CurrentDomain.UnhandledException += OnCurrentDomainUnhandledException;
-        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-
-        var configuration = _host.Services.GetRequiredService<IConfiguration>();
-        if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("ZoeDatabase")))
+        try
         {
-            var mover = new LegacyDatabaseMover(
-                _host.Services.GetRequiredService<ILogger<LegacyDatabaseMover>>());
-            mover.MoveIfNeeded();
-        }
+            _host = Host.CreateDefaultBuilder()
+                .ConfigureAppConfiguration(builder =>
+                {
+                    builder.SetBasePath(AppContext.BaseDirectory);
+                    builder.AddJsonFile("appsettings.json", optional: true);
+                })
+                .ConfigureServices((context, services) =>
+                {
+                    services.AddZoeLogging();
+                    services.AddZoeInfrastructure(context.Configuration);
+                    services.AddZoeBackups();
+                    services.AddZoeAi();
+                    services.AddZoeWindowsMonitoring();
+                    services.AddZoeCoachingLoop(context.Configuration);
+                    services.AddHostedService<MonitoringAutoStartService>();
+                    services.AddSingleton<INotificationService, ToastNotificationService>();
+                    services.AddSingleton<IPromptService, ToastPromptService>();
+                    services.AddSingleton<MonitoringController>();
+                    services.AddSingleton<TrayViewModel>(provider => new TrayViewModel(
+                        provider.GetRequiredService<MonitoringController>(),
+                        ShowMainWindow,
+                        QuitApplicationAsync));
+                    services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
+                    services.AddSingleton<MainViewModel>();
+                    services.AddSingleton<TimelineViewModel>();
+                    services.AddSingleton<SettingsViewModel>();
+                })
+                .Build();
 
-        await _host.Services.MigrateZoeDatabaseAsync();
-        await _host.StartAsync();
+            _logger = _host.Services.GetRequiredService<ILogger<App>>();
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += OnCurrentDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+            var configuration = _host.Services.GetRequiredService<IConfiguration>();
+            if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("ZoeDatabase")))
+            {
+                var mover = new LegacyDatabaseMover(
+                    _host.Services.GetRequiredService<ILogger<LegacyDatabaseMover>>());
+                mover.MoveIfNeeded();
+            }
+
+            await _host.Services.MigrateZoeDatabaseAsync();
+            await _host.StartAsync();
+            _hostReady.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            _hostReady.TrySetException(ex);
+            throw;
+        }
 
         var trayViewModel = _host.Services.GetRequiredService<TrayViewModel>();
         trayViewModel.SyncMonitoringState();
@@ -102,14 +124,20 @@ public partial class App : System.Windows.Application
             () => Dispatcher.BeginInvoke(ShowMainWindow),
             _logger);
 
-        if (!options.StartMinimized)
+        if (!options.StartMinimized && !wasToastActivated)
         {
             ShowMainWindow();
+        }
+
+        if (showTestPrompt)
+        {
+            await ShowDebugTestPromptAsync();
         }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ToastNotificationManagerCompat.OnActivated -= OnToastActivated;
         DispatcherUnhandledException -= OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= OnCurrentDomainUnhandledException;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
@@ -167,6 +195,75 @@ public partial class App : System.Windows.Application
     {
         _logger?.LogError(e.Exception, "Unobserved task exception");
         e.SetObserved();
+    }
+
+    private void OnToastActivated(ToastNotificationActivatedEventArgsCompat e)
+    {
+        _ = Task.Run(() => HandleToastActivationAsync(e));
+    }
+
+    private async Task HandleToastActivationAsync(ToastNotificationActivatedEventArgsCompat e)
+    {
+        try
+        {
+            await _hostReady.Task;
+            if (_host is null || _isShuttingDown)
+            {
+                return;
+            }
+
+            var timeProvider = _host.Services.GetRequiredService<TimeProvider>();
+            var dispatcher = _host.Services.GetRequiredService<IPromptDispatcher>();
+
+            if (ToastPromptService.TryParseActivation(e.Argument, e.UserInput, timeProvider.GetUtcNow(), out var response) &&
+                response is not null)
+            {
+                await dispatcher.DispatchAsync(response);
+
+                if (response.ButtonId is null)
+                {
+                    await Dispatcher.InvokeAsync(ShowMainWindow);
+                }
+            }
+            else
+            {
+                await Dispatcher.InvokeAsync(ShowMainWindow);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Failed to handle toast activation");
+        }
+    }
+
+    private async Task ShowDebugTestPromptAsync()
+    {
+        if (_host is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var promptService = _host.Services.GetRequiredService<IPromptService>();
+            var timeProvider = _host.Services.GetRequiredService<TimeProvider>();
+
+            await promptService.ShowAsync(new PromptRequest(
+                Kind: DebugPromptResponseHandler.PromptKind,
+                ReferenceId: timeProvider.GetUtcNow().ToString("O"),
+                Title: "Zoe test prompt",
+                BodyLines: ["Pick a button or type a reply to test interactive prompts."],
+                Buttons:
+                [
+                    new PromptButton("yes", "Yes"),
+                    new PromptButton("later", "Later")
+                ],
+                TextBoxPlaceholder: "Type a test reply..."));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Failed to show debug test prompt");
+        }
     }
 
     private void ShowMainWindow()

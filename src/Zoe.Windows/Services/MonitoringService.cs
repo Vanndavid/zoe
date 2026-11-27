@@ -123,6 +123,13 @@ public static class WindowsServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Keeps secrets such as the Anthropic API key in Windows Credential Manager.</summary>
+    public static IServiceCollection AddZoeWindowsSecrets(this IServiceCollection services)
+    {
+        services.AddSingleton<ISecretStore, WindowsCredentialStore>();
+        return services;
+    }
+
     public static IServiceCollection AddZoeWindowsAutoStart(this IServiceCollection services)
     {
         services.AddSingleton<IRunKey, RegistryRunKey>();

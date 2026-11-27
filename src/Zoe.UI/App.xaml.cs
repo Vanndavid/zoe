@@ -69,6 +69,7 @@ public partial class App : System.Windows.Application
                     services.AddZoeBackups();
                     services.AddZoeCheckIns();
                     services.AddZoeAi();
+                    services.AddZoeWindowsSecrets();
                     services.AddZoeWindowsMonitoring();
                     services.AddZoeWindowsAutoStart();
                     services.AddZoeCoachingLoop(context.Configuration);

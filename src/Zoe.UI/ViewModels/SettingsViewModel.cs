@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Windows.Controls;
 using CommunityToolkit.Mvvm.Input;
+using Zoe.AI.Interfaces;
+using Zoe.AI.Services;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Domain.Entities;
@@ -18,6 +21,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IAutoStartSync _autoStartSync;
     private readonly IPrivacyRuleRepository _privacyRuleRepository;
     private readonly IOutboundLogRepository _outboundLogRepository;
+    private readonly ISecretStore _secretStore;
+    private readonly ILlmClient _llmClient;
+    private readonly ClaudeLlmClient _claudeClient;
     private readonly TimeProvider _timeProvider;
 
     public SettingsViewModel(
@@ -25,12 +31,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         IAutoStartSync autoStartSync,
         IPrivacyRuleRepository privacyRuleRepository,
         IOutboundLogRepository outboundLogRepository,
+        ISecretStore secretStore,
+        ILlmClient llmClient,
+        ClaudeLlmClient claudeClient,
         TimeProvider? timeProvider = null)
     {
         _settingsRepository = settingsRepository;
         _autoStartSync = autoStartSync;
         _privacyRuleRepository = privacyRuleRepository;
         _outboundLogRepository = outboundLogRepository;
+        _secretStore = secretStore;
+        _llmClient = llmClient;
+        _claudeClient = claudeClient;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -56,6 +68,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private OutboundLogItemViewModel? _selectedOutboundLogEntry;
 
+    [ObservableProperty]
+    private string _apiKeyStatus = string.Empty;
+
+    [ObservableProperty]
+    private string _connectionTestResult = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
+    private bool _isTestingConnection;
+
     public static bool TryParseTime(string? value, out TimeOnly time)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -77,6 +99,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
         await LoadPrivacyRulesAsync();
         await RefreshOutboundLogAsync();
+        RefreshApiKeyStatus();
         return settings;
     }
 
@@ -150,6 +173,101 @@ public sealed partial class SettingsViewModel : ObservableObject
         await _outboundLogRepository.ClearAsync();
         OutboundLogEntries.Clear();
         SelectedOutboundLogEntry = null;
+    }
+
+    // The key comes from a PasswordBox passed as the command parameter, since its Password can't be bound.
+    [RelayCommand]
+    private void SaveApiKey(object? parameter)
+    {
+        if (parameter is not PasswordBox box || string.IsNullOrWhiteSpace(box.Password))
+        {
+            ApiKeyStatus = "Paste a key first.";
+            return;
+        }
+
+        try
+        {
+            _secretStore.Set(SecretNames.AnthropicApiKey, box.Password.Trim());
+            ConnectionTestResult = string.Empty;
+            RefreshApiKeyStatus("Key saved.");
+        }
+        catch (Exception ex)
+        {
+            ApiKeyStatus = $"Couldn't save the key: {ex.Message}";
+        }
+        finally
+        {
+            box.Clear();
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveApiKey()
+    {
+        try
+        {
+            _secretStore.Delete(SecretNames.AnthropicApiKey);
+            ConnectionTestResult = string.Empty;
+            RefreshApiKeyStatus("Key removed.");
+        }
+        catch (Exception ex)
+        {
+            ApiKeyStatus = $"Couldn't remove the key: {ex.Message}";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanTestConnection))]
+    private async Task TestConnectionAsync()
+    {
+        IsTestingConnection = true;
+        ConnectionTestResult = "Testing…";
+        try
+        {
+            var response = await _llmClient.CompleteAsync(new LlmRequest(
+                LlmJob.ConnectionTest,
+                LlmEffort.Low,
+                "You are checking that Zoe, a desktop app, can reach Claude.",
+                "Reply with the single word OK."));
+
+            ConnectionTestResult = response.IsFallback || response.Usage is null
+                ? $"Not connected: {_claudeClient.LastError ?? "Zoe used its offline text."}"
+                : $"OK — {response.Usage.Model} answered ({response.Usage.InputTokens} tokens in, {response.Usage.OutputTokens} out).";
+        }
+        catch (Exception ex)
+        {
+            ConnectionTestResult = $"Not connected: {ex.Message}";
+        }
+        finally
+        {
+            IsTestingConnection = false;
+            await RefreshOutboundLogAsync();
+        }
+    }
+
+    private bool CanTestConnection() => !IsTestingConnection;
+
+    private void RefreshApiKeyStatus(string? prefix = null)
+    {
+        string status;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ClaudeLlmClient.ApiKeyEnvironmentVariable)))
+        {
+            status = $"Using the {ClaudeLlmClient.ApiKeyEnvironmentVariable} environment variable, which overrides a saved key.";
+        }
+        else
+        {
+            try
+            {
+                status = _secretStore.Get(SecretNames.AnthropicApiKey) is null
+                    ? "No key saved. Zoe uses offline text."
+                    : $"A key is saved in Credential Manager. Model: {_claudeClient.Model}.";
+            }
+            catch (Exception ex)
+            {
+                status = $"Couldn't read the saved key: {ex.Message}";
+            }
+        }
+
+        ApiKeyStatus = prefix is null ? status : $"{prefix} {status}";
     }
 
     private async Task LoadPrivacyRulesAsync()

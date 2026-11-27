@@ -172,6 +172,20 @@
 
                         <Separator Margin="0,16"/>
 
+                        <TextBlock Text="Claude" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="Anthropic API key" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <PasswordBox x:Name="ApiKeyBox" Width="280" Margin="0,0,8,0" Padding="4,2"/>
+                            <Button Content="Save" Command="{Binding Settings.SaveApiKeyCommand}"
+                                    CommandParameter="{Binding ElementName=ApiKeyBox}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Remove" Command="{Binding Settings.RemoveApiKeyCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Test connection" Command="{Binding Settings.TestConnectionCommand}" Padding="12,4"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Settings.ApiKeyStatus}" Opacity="0.75" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding Settings.ConnectionTestResult}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                        <Separator Margin="0,16"/>
+
                         <DockPanel Margin="0,0,0,8">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button Content="Refresh" Command="{Binding Settings.RefreshOutboundLogCommand}" Padding="12,4" Margin="0,0,8,0"/>

@@ -66,6 +66,12 @@ Data, logs, and backups live under `%LOCALAPPDATA%\Zoe` (overrideable with `ZOE_
 
 While monitoring is running, Zoe checks every minute whether to intervene and shows a Windows toast when it does. It stays quiet while you are idle, outside work hours (default 09:00–17:00), during deep work, and for 15 minutes after each intervention (max 3 per hour). The check interval is `Coaching:EvaluationIntervalSeconds` in `src/Zoe.UI/appsettings.json`.
 
+## Claude
+
+Zoe writes its coaching text with Claude (`claude-opus-5-5` by default; change it with `Claude:Model` in `src/Zoe.UI/appsettings.json`). Paste an Anthropic API key under **Settings → Claude** and use **Test connection** to check it. The key is kept in Windows Credential Manager as `Zoe/anthropic-api-key`, never in the database. For development on any OS, the `ANTHROPIC_API_KEY` environment variable overrides the saved key.
+
+With no key, no network, an API error or a refusal, Zoe falls back to fixed offline text and keeps working. Every request is redacted first, and **Settings → Sent to Claude** shows exactly what was sent, which model answered, and whether the offline text was used instead.
+
 ## Implemented Phases
 
 | Phase | Status | Components |

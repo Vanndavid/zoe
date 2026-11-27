@@ -1,8 +1,11 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Zoe.AI.Interfaces;
 using Zoe.AI.Services;
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services.Secrets;
 
 namespace Zoe.AI.DependencyInjection;
 
@@ -11,10 +14,17 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddZoeAi(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        // Hosts with Credential Manager (the WPF app) register their own store.
+        services.TryAddSingleton<ISecretStore, InMemorySecretStore>();
         services.AddSingleton<IOutboundRedactor, OutboundRedactor>();
         services.AddSingleton<RuleBasedLlmClient>();
-        services.AddSingleton<ILlmClient>(provider => new RedactingLlmClient(
+        services.AddSingleton(provider => new ClaudeLlmClient(
+            provider.GetRequiredService<ISecretStore>(),
             provider.GetRequiredService<RuleBasedLlmClient>(),
+            provider.GetRequiredService<ILogger<ClaudeLlmClient>>(),
+            provider.GetService<IConfiguration>()?[ClaudeRequestFactory.ModelConfigKey]));
+        services.AddSingleton<ILlmClient>(provider => new RedactingLlmClient(
+            provider.GetRequiredService<ClaudeLlmClient>(),
             provider.GetRequiredService<IOutboundRedactor>(),
             provider.GetRequiredService<IOutboundLogRepository>(),
             provider.GetRequiredService<TimeProvider>()));

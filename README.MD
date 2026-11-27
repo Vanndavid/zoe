@@ -55,6 +55,8 @@ dotnet run --project src/Zoe.Host/Zoe.Host.csproj
 dotnet run --project src/Zoe.UI/Zoe.UI.csproj
 ```
 
+Pass `--minimized` (e.g. `Zoe.exe --minimized`) to start directly in the system tray without opening the window. Closing the window hides Zoe to the tray so monitoring and toasts keep running; use the tray menu to open the window, pause or resume monitoring, or quit. Only one instance runs per user session — launching a second copy brings the existing window to the front.
+
 The WPF app provides a timeline view, goal management, settings (including life profile), and monitoring controls.
 
 Data, logs, and backups live under `%LOCALAPPDATA%\Zoe` (overrideable with `ZOE_DATA_DIR`):

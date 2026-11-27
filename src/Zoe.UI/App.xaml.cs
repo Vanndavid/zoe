@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
+using H.NotifyIcon;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,6 +10,7 @@ using Zoe.AI.DependencyInjection;
 using Zoe.Application.Interfaces;
 using Zoe.Infrastructure.DependencyInjection;
 using Zoe.Infrastructure.Persistence;
+using Zoe.Infrastructure.Services;
 using Zoe.UI.Services;
 using Zoe.UI.ViewModels;
 using Zoe.Windows.Services;
@@ -16,11 +19,29 @@ namespace Zoe.UI;
 
 public partial class App : System.Windows.Application
 {
+    private SingleInstanceCoordinator? _singleInstance;
     private IHost? _host;
     private ILogger<App>? _logger;
+    private TaskbarIcon? _trayIcon;
+    private MainWindow? _mainWindow;
+    private bool _isShuttingDown;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        base.OnStartup(e);
+
+        var options = StartupOptions.Parse(e.Args);
+
+        _singleInstance = new SingleInstanceCoordinator();
+        if (!_singleInstance.TryAcquirePrimary())
+        {
+            _singleInstance.TrySignalPrimary();
+            await _singleInstance.DisposeAsync();
+            _singleInstance = null;
+            Shutdown(0);
+            return;
+        }
+
         _host = Host.CreateDefaultBuilder()
             .ConfigureAppConfiguration(builder =>
             {
@@ -35,7 +56,14 @@ public partial class App : System.Windows.Application
                 services.AddZoeAi();
                 services.AddZoeWindowsMonitoring();
                 services.AddZoeCoachingLoop(context.Configuration);
+                services.AddHostedService<MonitoringAutoStartService>();
                 services.AddSingleton<INotificationService, ToastNotificationService>();
+                services.AddSingleton<MonitoringController>();
+                services.AddSingleton<TrayViewModel>(provider => new TrayViewModel(
+                    provider.GetRequiredService<MonitoringController>(),
+                    ShowMainWindow,
+                    QuitApplicationAsync));
+                services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<TimelineViewModel>();
                 services.AddSingleton<SettingsViewModel>();
@@ -58,23 +86,55 @@ public partial class App : System.Windows.Application
         await _host.Services.MigrateZoeDatabaseAsync();
         await _host.StartAsync();
 
-        var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
-        var mainWindow = new MainWindow { DataContext = mainViewModel };
-        mainWindow.Show();
+        var trayViewModel = _host.Services.GetRequiredService<TrayViewModel>();
+        trayViewModel.SyncMonitoringState();
 
-        base.OnStartup(e);
+        _trayIcon = (TaskbarIcon)FindResource("TrayIcon");
+        _trayIcon.DataContext = trayViewModel;
+        if (_trayIcon.ContextMenu is not null)
+        {
+            _trayIcon.ContextMenu.DataContext = trayViewModel;
+        }
+
+        _trayIcon.ForceCreate(enablesEfficiencyMode: false);
+
+        _singleInstance.StartListening(
+            () => Dispatcher.BeginInvoke(ShowMainWindow),
+            _logger);
+
+        if (!options.StartMinimized)
+        {
+            ShowMainWindow();
+        }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         DispatcherUnhandledException -= OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= OnCurrentDomainUnhandledException;
         TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
 
+        _isShuttingDown = true;
+
+        _trayIcon?.Dispose();
+        _trayIcon = null;
+
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+
         if (_host is not null)
         {
-            await _host.StopAsync();
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                Task.Run(() => _host.StopAsync(cts.Token)).GetAwaiter().GetResult();
+            }
+            catch (Exception)
+            {
+            }
+
             _host.Dispose();
+            _host = null;
         }
 
         base.OnExit(e);
@@ -107,5 +167,76 @@ public partial class App : System.Windows.Application
     {
         _logger?.LogError(e.Exception, "Unobserved task exception");
         e.SetObserved();
+    }
+
+    private void ShowMainWindow()
+    {
+        if (_host is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        if (_mainWindow is null)
+        {
+            var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
+            _mainWindow = new MainWindow { DataContext = mainViewModel };
+            _mainWindow.Closing += OnMainWindowClosing;
+            MainWindow = _mainWindow;
+        }
+
+        if (!_mainWindow.IsVisible)
+        {
+            _mainWindow.Show();
+        }
+
+        if (_mainWindow.WindowState == WindowState.Minimized)
+        {
+            _mainWindow.WindowState = WindowState.Normal;
+        }
+
+        _mainWindow.Activate();
+        _mainWindow.Topmost = true;
+        _mainWindow.Topmost = false;
+        _mainWindow.Focus();
+    }
+
+    private void OnMainWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        _mainWindow?.Hide();
+    }
+
+    private async Task QuitApplicationAsync()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        _isShuttingDown = true;
+
+        _mainWindow?.Close();
+        _trayIcon?.Dispose();
+        _trayIcon = null;
+
+        if (_singleInstance is not null)
+        {
+            await _singleInstance.DisposeAsync();
+            _singleInstance = null;
+        }
+
+        if (_host is not null)
+        {
+            await _host.StopAsync();
+            _host.Dispose();
+            _host = null;
+        }
+
+        Shutdown();
     }
 }

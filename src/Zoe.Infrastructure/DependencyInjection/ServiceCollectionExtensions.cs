@@ -51,6 +51,9 @@ public static class ServiceCollectionExtensions
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();
 
+        // Hosts with a system tray (the WPF app) register their own after this.
+        services.AddSingleton<ITrayStatus, NullTrayStatus>();
+
         return services;
     }
 

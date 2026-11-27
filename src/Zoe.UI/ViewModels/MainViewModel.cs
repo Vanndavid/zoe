@@ -4,13 +4,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Zoe.Application.Interfaces;
 using Zoe.Domain.Entities;
+using Zoe.UI.Services;
 
 namespace Zoe.UI.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    private readonly IMonitoringService _monitoringService;
-    private readonly ITimelineService _timelineService;
+    private readonly MonitoringController _monitoringController;
     private readonly IGoalRepository _goalRepository;
     private readonly ISettingsRepository _settingsRepository;
     private readonly TimelineViewModel _timelineViewModel;
@@ -18,15 +18,13 @@ public partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _timelineRefreshTimer;
 
     public MainViewModel(
-        IMonitoringService monitoringService,
-        ITimelineService timelineService,
+        MonitoringController monitoringController,
         IGoalRepository goalRepository,
         ISettingsRepository settingsRepository,
         TimelineViewModel timelineViewModel,
         SettingsViewModel settingsViewModel)
     {
-        _monitoringService = monitoringService;
-        _timelineService = timelineService;
+        _monitoringController = monitoringController;
         _goalRepository = goalRepository;
         _settingsRepository = settingsRepository;
         _timelineViewModel = timelineViewModel;
@@ -40,6 +38,9 @@ public partial class MainViewModel : ObservableObject
         // Shows new activity as the monitors record it.
         _timelineRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _timelineRefreshTimer.Tick += async (_, _) => await _timelineViewModel.LoadTodayAsync();
+
+        _monitoringController.StateChanged += OnMonitoringStateChanged;
+        ApplyMonitoringState(_monitoringController.IsRunning);
 
         _ = LoadAsync();
     }
@@ -66,21 +67,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleMonitoringAsync()
     {
-        if (_monitoringService.IsRunning)
-        {
-            await _monitoringService.StopAsync();
-            _timelineRefreshTimer.Stop();
-            MonitoringButtonText = "Start Monitoring";
-            StatusText = "Monitoring paused";
-        }
-        else
-        {
-            await _monitoringService.StartAsync();
-            _timelineRefreshTimer.Start();
-            MonitoringButtonText = "Stop Monitoring";
-            StatusText = "Monitoring active";
-        }
-
+        await _monitoringController.ToggleAsync();
         await RefreshTimelineAsync();
     }
 
@@ -108,14 +95,36 @@ public partial class MainViewModel : ObservableObject
             Goals.Add(goal);
         }
 
-        // "Enable monitoring" means Zoe watches from launch, not only after a click.
-        if (MonitoringEnabled && !_monitoringService.IsRunning)
+        ApplyMonitoringState(_monitoringController.IsRunning);
+        await RefreshTimelineAsync();
+    }
+
+    private void OnMonitoringStateChanged(bool isRunning)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
         {
-            await ToggleMonitoringAsync();
+            ApplyMonitoringState(isRunning);
         }
         else
         {
-            await RefreshTimelineAsync();
+            dispatcher.BeginInvoke(() => ApplyMonitoringState(isRunning));
+        }
+    }
+
+    private void ApplyMonitoringState(bool isRunning)
+    {
+        if (isRunning)
+        {
+            _timelineRefreshTimer.Start();
+            MonitoringButtonText = "Stop Monitoring";
+            StatusText = "Monitoring active";
+        }
+        else
+        {
+            _timelineRefreshTimer.Stop();
+            MonitoringButtonText = "Start Monitoring";
+            StatusText = "Monitoring paused";
         }
     }
 

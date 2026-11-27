@@ -60,10 +60,11 @@ public class DatabaseMigrationTests : IDisposable
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
 
-        Assert.True(applied.Count >= 3);
+        Assert.True(applied.Count >= 4);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -104,15 +105,6 @@ public class DatabaseMigrationTests : IDisposable
                 Timestamp = timestamp
             }));
 
-            seedContext.Goals.Add(new Goal
-            {
-                Id = goalId,
-                Name = "Ship migrations",
-                Description = "Adopt existing SQLite schema",
-                Priority = 1,
-                CreatedAt = timestamp
-            });
-
             seedContext.UserSettings.Add(new UserSettings
             {
                 Id = settingsId,
@@ -136,6 +128,25 @@ public class DatabaseMigrationTests : IDisposable
             await seedContext.SaveChangesAsync();
         }
 
+        // Insert a legacy Goal row directly because the pre-migration schema predates ExtendGoals.
+        await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                INSERT INTO "Goals" ("Id", "Name", "Description", "Priority", "IsActive", "CreatedAt", "CompletedAt")
+                VALUES ($id, $name, $description, $priority, $isActive, $createdAt, NULL);
+                """;
+            command.Parameters.AddWithValue("$id", goalId.ToString().ToUpperInvariant());
+            command.Parameters.AddWithValue("$name", "Ship migrations");
+            command.Parameters.AddWithValue("$description", "Adopt existing SQLite schema");
+            command.Parameters.AddWithValue("$priority", 1);
+            command.Parameters.AddWithValue("$isActive", 1);
+            command.Parameters.AddWithValue("$createdAt", timestamp.UtcTicks);
+            await command.ExecuteNonQueryAsync();
+        }
+
         Assert.DoesNotContain("__EFMigrationsHistory", await GetSqliteObjectsAsync(databasePath, "table"));
 
         await using var provider = BuildProvider(databasePath);
@@ -145,10 +156,11 @@ public class DatabaseMigrationTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 3);
+        Assert.True(applied.Count >= 4);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
 
         var storedEvent = Assert.Single(await db.ActivityEvents.AsNoTracking().ToListAsync());
@@ -158,6 +170,10 @@ public class DatabaseMigrationTests : IDisposable
         var storedGoal = Assert.Single(await db.Goals.AsNoTracking().ToListAsync());
         Assert.Equal(goalId, storedGoal.Id);
         Assert.Equal("Ship migrations", storedGoal.Name);
+        Assert.Equal(string.Empty, storedGoal.Why);
+        Assert.Equal(LifeArea.Other, storedGoal.LifeArea);
+        Assert.Equal(GoalHorizon.Quarter, storedGoal.Horizon);
+        Assert.Null(storedGoal.WeeklyHoursTarget);
 
         var storedSettings = Assert.Single(await db.UserSettings.AsNoTracking().ToListAsync());
         Assert.Equal(settingsId, storedSettings.Id);
@@ -216,10 +232,11 @@ public class DatabaseMigrationTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 3);
+        Assert.True(applied.Count >= 4);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
 
         var storedEvent = Assert.Single(await db.ActivityEvents.AsNoTracking().ToListAsync());
@@ -265,10 +282,11 @@ public class DatabaseMigrationTests : IDisposable
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ZoeDbContext>();
         var applied = (await verifyDb.Database.GetAppliedMigrationsAsync()).ToList();
 
-        Assert.True(applied.Count >= 3);
+        Assert.True(applied.Count >= 4);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
         Assert.Empty(await verifyDb.Database.GetPendingMigrationsAsync());
         var goal = Assert.Single(await verifyDb.Goals.AsNoTracking().ToListAsync());
         Assert.Equal("Keep me", goal.Name);
@@ -295,10 +313,11 @@ public class DatabaseMigrationTests : IDisposable
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ZoeDbContext>();
 
         var applied = (await verifyDb.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.True(applied.Count >= 3);
+        Assert.True(applied.Count >= 4);
         Assert.EndsWith("_Baseline", applied[0]);
         Assert.Contains(applied, m => m.EndsWith("_AddReflections", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitments", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_ExtendGoals", StringComparison.Ordinal));
         Assert.Empty(await verifyDb.Database.GetPendingMigrationsAsync());
         Assert.Empty(await verifyDb.Goals.AsNoTracking().ToListAsync());
     }

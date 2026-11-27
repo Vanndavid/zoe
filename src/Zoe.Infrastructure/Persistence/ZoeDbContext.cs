@@ -68,6 +68,10 @@ public sealed class ZoeDbContext : DbContext
             entity.HasKey(goal => goal.Id);
             entity.Property(goal => goal.Name).HasMaxLength(256).IsRequired();
             entity.Property(goal => goal.Description).HasMaxLength(2000).IsRequired();
+            entity.Property(goal => goal.Why).HasMaxLength(2000).IsRequired();
+            entity.Property(goal => goal.LifeArea).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(goal => goal.Horizon).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(goal => goal.WeeklyHoursTarget);
             entity.Property(goal => goal.CreatedAt).HasConversion(dateTimeOffsetConverter);
             entity.Property(goal => goal.CompletedAt).HasConversion(nullableDateTimeOffsetConverter);
             entity.HasIndex(goal => goal.IsActive);

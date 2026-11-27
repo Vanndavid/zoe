@@ -32,19 +32,45 @@
                     </ListView.View>
                 </ListView>
             </TabItem>
-            <TabItem Header="Goals">
-                <StackPanel Margin="8">
-                    <TextBlock Text="Active Goals" FontWeight="Bold" Margin="0,0,0,8"/>
-                    <ListView ItemsSource="{Binding Goals}" Height="200">
+            <TabItem Header="Goals" DataContext="{Binding Goals}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                            <Button Content="Add" Command="{Binding AddGoalCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Edit" Command="{Binding EditGoalCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Archive" Command="{Binding ArchiveGoalCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Complete" Command="{Binding CompleteGoalCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Delete" Command="{Binding DeleteGoalCommand}" Padding="12,4"/>
+                        </StackPanel>
+                        <CheckBox Content="Show archived"
+                                  IsChecked="{Binding ShowArchived}"
+                                  DockPanel.Dock="Right"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ListView Grid.Row="1"
+                              ItemsSource="{Binding Items}"
+                              SelectedItem="{Binding SelectedGoal}"
+                              SelectionMode="Single">
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="200"/>
-                                <GridViewColumn Header="Priority" DisplayMemberBinding="{Binding Priority}" Width="80"/>
-                                <GridViewColumn Header="Description" DisplayMemberBinding="{Binding Description}" Width="400"/>
+                                <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="180"/>
+                                <GridViewColumn Header="Why" DisplayMemberBinding="{Binding Why}" Width="240"/>
+                                <GridViewColumn Header="Life Area" DisplayMemberBinding="{Binding LifeArea}" Width="100"/>
+                                <GridViewColumn Header="Horizon" DisplayMemberBinding="{Binding Horizon}" Width="80"/>
+                                <GridViewColumn Header="Weekly Target" DisplayMemberBinding="{Binding WeeklyTarget}" Width="95"/>
+                                <GridViewColumn Header="Priority" DisplayMemberBinding="{Binding Priority}" Width="60"/>
+                                <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="80"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
-                </StackPanel>
+                </Grid>
             </TabItem>
             <TabItem Header="Settings">
                 <StackPanel Margin="8">

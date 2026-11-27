@@ -120,7 +120,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `WindowChanged` | `WindowMonitor` (*now*) | `application`, `windowTitle` |
 | `IdleStarted` / `IdleEnded` | `IdleMonitor` (*now*); #17 adds `idleSince` to `IdleStarted` | — / `idleSince` |
 | `InterventionTriggered` | `InterventionDeliveryService` (*now*); #35 adds `interventionId`, `commitmentId` | `action`, `message`, `delivered` |
-| `GoalUpdated` / `GoalCompleted` | #19 | `goalId` |
+| `GoalUpdated` / `GoalCompleted` | `GoalService` (*now*) | `goalId` |
 | `UserReflection` | `ReflectionService` (*now*), on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
 | `CommitmentCreated` | `CommitmentService` (*now*) | `commitmentId`, `localDate`, `source` |
 | `CommitmentResolved` | `CommitmentService` (*now*) | `commitmentId`, `status` |

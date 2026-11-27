@@ -80,8 +80,10 @@ public partial class App : System.Windows.Application
                         ShowMainWindow,
                         QuitApplicationAsync));
                     services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
+                    services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TimelineViewModel>();
+                    services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<SettingsViewModel>();
                 })
                 .Build();

@@ -42,6 +42,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
 
         services.AddScoped<IContextService, ContextService>();
+        services.AddScoped<IGoalService, GoalService>();
         services.AddScoped<ITimelineService, TimelineService>();
         services.AddScoped<IStatisticsService, StatisticsService>();
         services.AddScoped<IRuleEngine, RuleEngine>();

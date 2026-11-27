@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Zoe.Application.Interfaces;
-using Zoe.Domain.Entities;
 using Zoe.UI.Services;
 
 namespace Zoe.UI.ViewModels;
@@ -11,7 +11,6 @@ namespace Zoe.UI.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly MonitoringController _monitoringController;
-    private readonly IGoalRepository _goalRepository;
     private readonly ISettingsRepository _settingsRepository;
     private readonly TimelineViewModel _timelineViewModel;
     private readonly SettingsViewModel _settingsViewModel;
@@ -19,19 +18,19 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel(
         MonitoringController monitoringController,
-        IGoalRepository goalRepository,
         ISettingsRepository settingsRepository,
         TimelineViewModel timelineViewModel,
+        GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel)
     {
         _monitoringController = monitoringController;
-        _goalRepository = goalRepository;
         _settingsRepository = settingsRepository;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
 
         TimelineItems = _timelineViewModel.Items;
-        Goals = new ObservableCollection<Goal>();
+        Goals = goalsViewModel;
+        Goals.PropertyChanged += OnGoalsPropertyChanged;
         MonitoringEnabled = true;
         AutoStart = true;
 
@@ -47,7 +46,7 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
-    public ObservableCollection<Goal> Goals { get; }
+    public GoalsViewModel Goals { get; }
 
     [ObservableProperty]
     private string _monitoringButtonText = "Start Monitoring";
@@ -88,15 +87,18 @@ public partial class MainViewModel : ObservableObject
             LifeProfile = settings.LifeProfile;
         }
 
-        var goals = await _goalRepository.GetAllAsync();
-        Goals.Clear();
-        foreach (var goal in goals)
-        {
-            Goals.Add(goal);
-        }
+        await Goals.LoadAsync();
 
         ApplyMonitoringState(_monitoringController.IsRunning);
         await RefreshTimelineAsync();
+    }
+
+    private void OnGoalsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GoalsViewModel.StatusText) && !string.IsNullOrEmpty(Goals.StatusText))
+        {
+            StatusText = Goals.StatusText;
+        }
     }
 
     private void OnMonitoringStateChanged(bool isRunning)

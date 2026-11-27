@@ -19,14 +19,16 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("ZoeDatabase")
-            ?? "Data Source=zoe.db";
+        services.TryAddSingleton(TimeProvider.System);
+
+        var configuredConnectionString = configuration.GetConnectionString("ZoeDatabase");
+        var connectionString = string.IsNullOrWhiteSpace(configuredConnectionString)
+            ? $"Data Source={ZoePaths.DatabasePath}"
+            : configuredConnectionString;
 
         // Registers IDbContextFactory<ZoeDbContext> (singleton) and ZoeDbContext (scoped).
         services.AddDbContextFactory<ZoeDbContext>(options =>
             options.UseSqlite(connectionString));
-
-        services.TryAddSingleton(TimeProvider.System);
 
         services.AddSingleton<IEventBus, InMemoryEventBus>();
         services.AddScoped<IEventStore, EventStoreRepository>();
@@ -74,14 +76,31 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the background database backup loop. Intended for the WPF app only.
+    /// </summary>
+    public static IServiceCollection AddZoeBackups(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHostedService<DatabaseBackupService>();
+        return services;
+    }
+
     public static IServiceCollection AddZoeLogging(this IServiceCollection services)
     {
+        var logFilePath = Path.Combine(ZoePaths.LogsDirectory, "zoe-.log");
+
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
             builder.AddSerilog(new LoggerConfiguration()
                 .MinimumLevel.Information()
                 .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+                .WriteTo.File(
+                    path: logFilePath,
+                    rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: 14,
+                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj}{NewLine}{Exception}")
                 .CreateLogger(), dispose: true);
         });
 

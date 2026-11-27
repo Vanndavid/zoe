@@ -1,0 +1,200 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Zoe.Infrastructure.Services;
+
+/// <summary>
+/// Periodically backs up the live SQLite database using the online backup API and prunes old backups.
+/// </summary>
+public sealed class DatabaseBackupService : BackgroundService
+{
+    public static readonly TimeSpan DefaultCheckInterval = TimeSpan.FromHours(6);
+    public static readonly TimeSpan DefaultMaxBackupAge = TimeSpan.FromHours(24);
+    public const int DefaultRetainedBackups = 7;
+
+    private const string BackupPrefix = "zoe-";
+    private const string BackupExtension = ".db";
+    private const string TimestampFormat = "yyyyMMdd-HHmm";
+
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<DatabaseBackupService> _logger;
+    private readonly TimeSpan _checkInterval;
+    private readonly TimeSpan _maxBackupAge;
+    private readonly int _retainedBackups;
+
+    public DatabaseBackupService(
+        TimeProvider timeProvider,
+        ILogger<DatabaseBackupService> logger)
+        : this(timeProvider, logger, DefaultCheckInterval, DefaultMaxBackupAge, DefaultRetainedBackups)
+    {
+    }
+
+    public DatabaseBackupService(
+        TimeProvider timeProvider,
+        ILogger<DatabaseBackupService> logger,
+        TimeSpan checkInterval,
+        TimeSpan maxBackupAge,
+        int retainedBackups)
+    {
+        _timeProvider = timeProvider;
+        _logger = logger;
+        _checkInterval = checkInterval;
+        _maxBackupAge = maxBackupAge;
+        _retainedBackups = retainedBackups;
+    }
+
+    public async Task RunOnceAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var sourcePath = ZoePaths.DatabasePath;
+            if (!File.Exists(sourcePath))
+            {
+                _logger.LogDebug("Skipping database backup because {DatabasePath} does not exist yet", sourcePath);
+                return;
+            }
+
+            var backupsDirectory = ZoePaths.BackupsDirectory;
+            var now = _timeProvider.GetUtcNow();
+            var existingBackups = GetExistingBackups(backupsDirectory);
+
+            if (existingBackups.Count > 0 && now - existingBackups[0].Timestamp < _maxBackupAge)
+            {
+                return;
+            }
+
+            var destinationPath = Path.Combine(
+                backupsDirectory,
+                $"{BackupPrefix}{now.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture)}{BackupExtension}");
+            var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
+
+            try
+            {
+                var sourceConnectionString = new SqliteConnectionStringBuilder
+                {
+                    DataSource = sourcePath,
+                    Mode = SqliteOpenMode.ReadWrite,
+                    Pooling = false
+                }.ToString();
+
+                var destinationConnectionString = new SqliteConnectionStringBuilder
+                {
+                    DataSource = tempPath,
+                    Mode = SqliteOpenMode.ReadWriteCreate,
+                    Pooling = false
+                }.ToString();
+
+                await using (var source = new SqliteConnection(sourceConnectionString))
+                await using (var destination = new SqliteConnection(destinationConnectionString))
+                {
+                    await source.OpenAsync(cancellationToken);
+                    await destination.OpenAsync(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    source.BackupDatabase(destination);
+                }
+
+                File.Move(tempPath, destinationPath, overwrite: true);
+            }
+            catch
+            {
+                TryDeleteFile(tempPath);
+                throw;
+            }
+
+            _logger.LogInformation("Backed up database to {BackupPath}", destinationPath);
+
+            PruneOldBackups(backupsDirectory);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Database backup failed; retrying on the next tick");
+        }
+    }
+
+    // Run off the caller's synchronization context so a UI host's dispatcher never runs backups.
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.Run(() => LoopAsync(stoppingToken), CancellationToken.None);
+
+    private async Task LoopAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("Database backup loop started (every {Interval})", _checkInterval);
+        using var timer = new PeriodicTimer(_checkInterval, _timeProvider);
+
+        try
+        {
+            await RunOnceAsync(stoppingToken);
+
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await RunOnceAsync(stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void PruneOldBackups(string backupsDirectory)
+    {
+        var backups = GetExistingBackups(backupsDirectory);
+        for (var i = _retainedBackups; i < backups.Count; i++)
+        {
+            var oldBackup = backups[i];
+            File.Delete(oldBackup.Path);
+            _logger.LogInformation("Deleted old database backup {BackupPath}", oldBackup.Path);
+        }
+    }
+
+    private static List<(string Path, DateTimeOffset Timestamp)> GetExistingBackups(string backupsDirectory)
+    {
+        var results = new List<(string Path, DateTimeOffset Timestamp)>();
+
+        foreach (var filePath in Directory.EnumerateFiles(backupsDirectory, $"{BackupPrefix}*{BackupExtension}"))
+        {
+            var fileName = Path.GetFileName(filePath);
+            if (TryParseBackupTimestamp(fileName, out var timestamp))
+            {
+                results.Add((filePath, timestamp));
+            }
+        }
+
+        results.Sort((left, right) => right.Timestamp.CompareTo(left.Timestamp));
+        return results;
+    }
+
+    private static bool TryParseBackupTimestamp(string fileName, out DateTimeOffset timestamp)
+    {
+        timestamp = default;
+
+        if (!fileName.StartsWith(BackupPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !fileName.EndsWith(BackupExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var stamp = fileName[BackupPrefix.Length..^BackupExtension.Length];
+        return DateTimeOffset.TryParseExact(
+            stamp,
+            TimestampFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out timestamp);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup of partial backup file.
+        }
+    }
+}

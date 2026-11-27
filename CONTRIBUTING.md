@@ -11,9 +11,29 @@ Zoe is a Windows desktop mentor and accountability buddy for one person. It watc
 ## Picking up an issue
 
 1. **Check the dependency box at the top of the issue.** If any issue it lists is still open, pick something else. GitHub also shows these as "blocked by" links.
-2. **Read the whole issue.** "Contract" sections are binding: later issues (listed under "Used by") are written against those names and shapes. If you have to change a contract, update the issues that use it in the same change.
-3. **Stay in scope.** "Out of scope" lists work that belongs to another issue. If you find something else that needs doing, open an issue or comment rather than widening this one.
-4. **Check the "Needs Windows" row.** Issues marked *No* can be built and tested entirely on Linux or macOS. For issues marked *Yes*, build the logic and its tests anywhere, then compile and check the Windows-only part on Windows (or through CI) and list in your PR which manual checks still need a Windows run.
+2. **Claim it before you write any code**, and pick something else if someone already has (see [Claiming an issue](#claiming-an-issue)).
+3. **Read the whole issue.** "Contract" sections are binding: later issues (listed under "Used by") are written against those names and shapes. If you have to change a contract, update the issues that use it in the same change.
+4. **Stay in scope.** "Out of scope" lists work that belongs to another issue. If you find something else that needs doing, open an issue or comment rather than widening this one.
+5. **Check the "Needs Windows" row.** Issues marked *No* can be built and tested entirely on Linux or macOS. For issues marked *Yes*, build the logic and its tests anywhere, then compile and check the Windows-only part on Windows (or through CI) and list in your PR which manual checks still need a Windows run.
+
+### Claiming an issue
+
+Several agents often work on Zoe at once, so every issue someone is working on carries a claim: the `in-progress` label, an assignee, and a claim comment saying who has it. `scripts/issue-claim.sh` does all three (it needs `gh` signed in):
+
+```bash
+export ZOE_AGENT_NAME="claude-code 7aec2ce7"   # unique per agent: tool plus session id, or your name
+scripts/issue-claim.sh list            # what's claimed right now
+scripts/issue-claim.sh claim 13        # claim #13; exits non-zero if someone else has it
+scripts/issue-claim.sh claim 13        # run it again every few hours to renew
+scripts/issue-claim.sh release 13      # if you stop without finishing
+```
+
+- **Claim before you start.** If `claim` fails, the issue is taken: pick another one, and don't use `--force` because a claim looks quiet.
+- **Claims go stale after 4 hours without a renewal.** After that anyone can claim the issue, and the new claim comment names the claim it replaced. If you're still working after a few hours, re-run `claim` to renew.
+- **When two agents claim at once,** the earlier claim comment wins and the script withdraws the later one.
+- **When you finish,** the `Closes #N` commit or PR closes the issue, and nothing else needs doing. **When you stop without finishing** (out of budget, blocked, handing over), run `release` and add a comment saying what's done and what isn't.
+- **An orchestrator that hands issues to sub-agents** claims each issue before handing it over, under the sub-agent's name, so the claim names whoever is actually doing the work.
+- Without the script: `gh issue edit N --add-label in-progress --add-assignee @me` and a comment that starts with `<!-- zoe-claim -->` and says ``Claimed by `<name>` ``.
 
 ## Setup
 

@@ -17,5 +17,7 @@ public enum EventType
     ApplicationStarted,
     ApplicationClosed,
     PromptShown,
-    PromptAnswered
+    PromptAnswered,
+    CommitmentCreated,
+    CommitmentResolved
 }

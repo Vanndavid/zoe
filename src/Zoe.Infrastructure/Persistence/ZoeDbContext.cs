@@ -24,6 +24,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<Reflection> Reflections => Set<Reflection>();
 
+    public DbSet<Commitment> Commitments => Set<Commitment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -110,6 +112,23 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(reflection => reflection.UpdatedAt).HasConversion(dateTimeOffsetConverter);
             entity.HasIndex(reflection => reflection.LocalDate);
             entity.HasIndex(reflection => reflection.Kind);
+        });
+
+        modelBuilder.Entity<Commitment>(entity =>
+        {
+            entity.ToTable("Commitments");
+            entity.HasKey(commitment => commitment.Id);
+            entity.Property(commitment => commitment.Text).HasMaxLength(500).IsRequired();
+            entity.Property(commitment => commitment.DueAt).HasConversion(dateTimeOffsetConverter);
+            entity.Property(commitment => commitment.Source).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(commitment => commitment.Verification).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(commitment => commitment.IfThenPlan).HasMaxLength(1000);
+            entity.Property(commitment => commitment.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(commitment => commitment.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.Property(commitment => commitment.OutcomeAt).HasConversion(nullableDateTimeOffsetConverter);
+            entity.Property(commitment => commitment.OutcomeReason).HasMaxLength(1000);
+            entity.HasIndex(commitment => commitment.LocalDate);
+            entity.HasIndex(commitment => commitment.Status);
         });
     }
 }

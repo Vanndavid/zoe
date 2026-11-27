@@ -122,8 +122,8 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `InterventionTriggered` | `InterventionDeliveryService` (*now*); #35 adds `interventionId`, `commitmentId` | `action`, `message`, `delivered` |
 | `GoalUpdated` / `GoalCompleted` | #19 | `goalId` |
 | `UserReflection` | `ReflectionService` (*now*), on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
-| `CommitmentCreated` | #10 | `commitmentId`, `localDate`, `source` |
-| `CommitmentResolved` | #10 | `commitmentId`, `status` |
+| `CommitmentCreated` | `CommitmentService` (*now*) | `commitmentId`, `localDate`, `source` |
+| `CommitmentResolved` | `CommitmentService` (*now*) | `commitmentId`, `status` |
 | `PromptShown` | `IPromptService` (*now*) | `kind`, `referenceId` |
 | `PromptAnswered` | `PromptDispatcher` (*now*) | `kind`, `referenceId`, `buttonId`, `hasText` |
 | `CheckInFired` | #12 | `kind`, `localDate` |

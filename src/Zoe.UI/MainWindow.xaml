@@ -280,6 +280,25 @@
                         <TextBlock Text="{Binding Settings.ApiKeyStatus}" Opacity="0.75" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         <TextBlock Text="{Binding Settings.ConnectionTestResult}" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
+                        <TextBlock Text="{Binding Settings.MonthlySpendSummary}" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="Monthly budget (USD)" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding MonthlyBudgetUsdText, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="90" Margin="0,0,8,0" Padding="4,2"/>
+                            <Button Content="Save budget" Command="{Binding SaveMonthlyBudgetCommand}" Padding="12,4"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding MonthlyBudgetError}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock Text="This month by job" Opacity="0.75" Margin="0,4,0,4"/>
+                        <ListView ItemsSource="{Binding Settings.MonthlyUsageBreakdown}" Height="120">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Job" DisplayMemberBinding="{Binding Job}" Width="180"/>
+                                    <GridViewColumn Header="Calls" DisplayMemberBinding="{Binding Calls}" Width="80"/>
+                                    <GridViewColumn Header="Cost" DisplayMemberBinding="{Binding Cost}" Width="100"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+
                         <Separator Margin="0,16"/>
 
                         <DockPanel Margin="0,0,0,8">

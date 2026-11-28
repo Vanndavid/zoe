@@ -477,6 +477,10 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.Property<bool>("MonitoringEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal>("MonthlyBudgetUsd")
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue(15m);
+
                     b.Property<long>("MorningCheckInTime")
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(324000000000L);

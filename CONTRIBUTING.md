@@ -150,7 +150,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `MonitoringStarted` / `MonitoringStopped` | `MonitoringService` (*now*) | `sessionId` |
 | `SystemSuspended` / `SystemResumed` | `PowerEventsMonitor` (*now*) | — |
 | `ClassificationCorrected` | #21 | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
-| `BudgetReached` | #25 | `month` |
+| `BudgetReached` | `RedactingLlmClient` (*now*) | `month` |
 | `GoalStruggleDismissed` | #30 | `goalId` |
 | `MemoryDistilled` | #33 | `weekStart` |
 | `NudgeFeedback` | #35 | `interventionId`, `buttonId` |

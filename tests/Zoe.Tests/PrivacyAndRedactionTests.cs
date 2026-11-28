@@ -440,6 +440,13 @@ public class RedactingLlmClientTests
         public Task<IReadOnlyList<OutboundLogEntry>> GetRecentAsync(int limit = 200, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<OutboundLogEntry>>(Entries.OrderByDescending(e => e.At).Take(limit).ToList());
 
+        public Task<IReadOnlyList<OutboundLogEntry>> GetByTimeRangeAsync(
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<OutboundLogEntry>>(
+                Entries.Where(e => e.At >= from && e.At < to).OrderBy(e => e.At).ToList());
+
         public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default) =>
             Task.FromResult(Entries.RemoveAll(e => e.At < cutoff));
 

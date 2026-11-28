@@ -23,11 +23,22 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<RuleBasedLlmClient>(),
             provider.GetRequiredService<ILogger<ClaudeLlmClient>>(),
             provider.GetService<IConfiguration>()?[ClaudeRequestFactory.ModelConfigKey]));
+        services.AddSingleton<IUsageLedger>(provider => new UsageLedger(
+            provider.GetRequiredService<IOutboundLogRepository>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<UsageLedger>>(),
+            UsageLedger.LoadPricing(provider.GetService<IConfiguration>())));
         services.AddSingleton<ILlmClient>(provider => new RedactingLlmClient(
             provider.GetRequiredService<ClaudeLlmClient>(),
             provider.GetRequiredService<IOutboundRedactor>(),
             provider.GetRequiredService<IOutboundLogRepository>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IUsageLedger>(),
+            provider.GetService<ISettingsRepository>(),
+            provider.GetRequiredService<RuleBasedLlmClient>(),
+            provider.GetService<IEventBus>(),
+            provider.GetService<INotificationService>(),
+            provider.GetService<IServiceScopeFactory>()));
         services.AddScoped<ICoachService, CoachService>();
         return services;
     }

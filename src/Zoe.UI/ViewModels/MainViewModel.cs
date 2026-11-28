@@ -132,6 +132,12 @@ public partial class MainViewModel : ObservableObject
     private string _rawEventRetentionDaysText = "180";
 
     [ObservableProperty]
+    private string _monthlyBudgetUsdText = "15.00";
+
+    [ObservableProperty]
+    private string _monthlyBudgetError = string.Empty;
+
+    [ObservableProperty]
     private string _settingsValidationError = string.Empty;
 
     [RelayCommand]
@@ -168,7 +174,8 @@ public partial class MainViewModel : ObservableObject
             MaxInterventionsPerHourText,
             QuietHoursStartText,
             QuietHoursEndText,
-            RawEventRetentionDaysText);
+            RawEventRetentionDaysText,
+            MonthlyBudgetUsdText);
 
         if (!UserSettingsEditor.TryBuildEdits(input, out var baseEdits, out var error) || baseEdits is null)
         {
@@ -186,9 +193,26 @@ public partial class MainViewModel : ObservableObject
         };
 
         SettingsValidationError = string.Empty;
+        MonthlyBudgetError = string.Empty;
         var saved = await _settingsViewModel.SaveAsync(edits);
         ApplySettingsToFields(saved);
         StatusText = "Settings saved";
+    }
+
+    [RelayCommand]
+    private async Task SaveMonthlyBudgetAsync()
+    {
+        if (!UserSettingsEditor.TryParseMonthlyBudget(MonthlyBudgetUsdText, out var budget, out var error))
+        {
+            MonthlyBudgetError = error ?? "Invalid monthly budget.";
+            StatusText = MonthlyBudgetError;
+            return;
+        }
+
+        MonthlyBudgetError = string.Empty;
+        var saved = await _settingsViewModel.SaveAsync(new SettingsEdits { MonthlyBudgetUsd = budget });
+        MonthlyBudgetUsdText = saved.MonthlyBudgetUsd.ToString("F2", CultureInfo.InvariantCulture);
+        StatusText = "Monthly budget saved";
     }
 
     private async Task LoadAsync()
@@ -253,6 +277,8 @@ public partial class MainViewModel : ObservableObject
         QuietHoursStartText = settings.QuietHoursStart?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
         QuietHoursEndText = settings.QuietHoursEnd?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty;
         RawEventRetentionDaysText = settings.RawEventRetentionDays.ToString(CultureInfo.InvariantCulture);
+        MonthlyBudgetUsdText = settings.MonthlyBudgetUsd.ToString("F2", CultureInfo.InvariantCulture);
+        MonthlyBudgetError = string.Empty;
         SettingsValidationError = string.Empty;
     }
 

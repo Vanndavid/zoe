@@ -40,5 +40,7 @@ public sealed class UserSettings
 
     public DateTimeOffset? LastVacuumAt { get; init; }
 
+    public decimal MonthlyBudgetUsd { get; init; } = 15m;
+
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

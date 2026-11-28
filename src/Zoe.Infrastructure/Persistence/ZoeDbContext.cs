@@ -123,6 +123,9 @@ public sealed class ZoeDbContext : DbContext
                 .HasDefaultValue(180)
                 .ValueGeneratedNever();
             entity.Property(settings => settings.LastVacuumAt).HasConversion(nullableDateTimeOffsetConverter);
+            entity.Property(settings => settings.MonthlyBudgetUsd)
+                .HasDefaultValue(15m)
+                .ValueGeneratedNever();
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

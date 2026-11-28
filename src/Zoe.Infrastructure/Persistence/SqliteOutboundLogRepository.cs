@@ -45,6 +45,19 @@ public sealed class SqliteOutboundLogRepository : IOutboundLogRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<OutboundLogEntry>> GetByTimeRangeAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken = default)
+    {
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await dbContext.OutboundLog
+            .AsNoTracking()
+            .Where(entry => entry.At >= from && entry.At < to)
+            .OrderBy(entry => entry.At)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
     {
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync(cancellationToken);

@@ -343,10 +343,12 @@ public class DataExportImportTests : IAsyncLifetime
         var expected = await _source.DumpAsync();
         Assert.All(expected, table => Assert.NotEmpty(table.Value));
 
+        var latestMigration = await _source.InScopeAsync(async services =>
+            (await services.GetRequiredService<ZoeDbContext>().Database.GetAppliedMigrationsAsync()).Last());
         await _source.InScopeAsync(services => services.GetRequiredService<IDataExportService>().ExportAsync(_exportPath, null));
         var json = await File.ReadAllTextAsync(_exportPath);
         Assert.Contains("\"format\": \"zoe-export\"", json);
-        Assert.Contains("_AddDataLifecycleSettings\"", json);
+        Assert.Contains($"\"schemaVersion\": \"{latestMigration}\"", json);
 
         Assert.True(await _target.InScopeAsync(services => services.GetRequiredService<IDataExportService>().IsDatabaseEmptyAsync()));
         await _target.InScopeAsync(services => services.GetRequiredService<IDataExportService>().ImportAsync(_exportPath, null));

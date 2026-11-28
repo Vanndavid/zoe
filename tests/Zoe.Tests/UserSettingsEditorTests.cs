@@ -27,6 +27,7 @@ public class UserSettingsEditorTests
         RawEventRetentionDays = 90,
         CompactedThrough = new DateOnly(2026, 1, 31),
         LastVacuumAt = new DateTimeOffset(2026, 4, 1, 3, 0, 0, TimeSpan.Zero),
+        MonthlyBudgetUsd = 25m,
         UpdatedAt = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)
     };
 
@@ -63,6 +64,7 @@ public class UserSettingsEditorTests
             (nameof(UserSettings.RawEventRetentionDays), new SettingsEdits { RawEventRetentionDays = 0 }, 0),
             (nameof(UserSettings.CompactedThrough), new SettingsEdits { CompactedThrough = new DateOnly(2026, 2, 28) }, new DateOnly(2026, 2, 28)),
             (nameof(UserSettings.LastVacuumAt), new SettingsEdits { LastVacuumAt = new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero)),
+            (nameof(UserSettings.MonthlyBudgetUsd), new SettingsEdits { MonthlyBudgetUsd = 40m }, 40m),
             (nameof(UserSettings.UpdatedAt), new SettingsEdits { UpdatedAt = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero))
         };
 
@@ -291,6 +293,65 @@ public class UserSettingsEditorTests
             maxPerHour,
             quietStart,
             quietEnd);
+
+        var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
+
+        Assert.False(ok);
+        Assert.Null(edits);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(15)]
+    [InlineData(12.5)]
+    [InlineData(1000)]
+    public void Apply_ValidMonthlyBudgetBounds_Succeeds(decimal budget)
+    {
+        var updated = UserSettingsEditor.Apply(
+            new UserSettings(),
+            new SettingsEdits { MonthlyBudgetUsd = budget });
+
+        Assert.Equal(budget, updated.MonthlyBudgetUsd);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(-10)]
+    [InlineData(1000.01)]
+    public void Apply_InvalidMonthlyBudgetBounds_ThrowsArgumentOutOfRangeException(decimal budget)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserSettingsEditor.Apply(
+                new UserSettings(),
+                new SettingsEdits { MonthlyBudgetUsd = budget }));
+    }
+
+    [Theory]
+    [InlineData("25", 25)]
+    [InlineData("$12.50", 12.50)]
+    [InlineData("0", 0)]
+    public void TryBuildEdits_ValidMonthlyBudget_ParsesBudget(string budgetText, decimal expected)
+    {
+        var input = new SettingsFormInput(
+            true, true, string.Empty, "09:00", "17:00", "15", "3", "", "", "", budgetText);
+
+        var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.NotNull(edits);
+        Assert.Equal(expected, edits.MonthlyBudgetUsd);
+    }
+
+    [Theory]
+    [InlineData("-5")]
+    [InlineData("1001")]
+    [InlineData("abc")]
+    public void TryBuildEdits_InvalidMonthlyBudget_ReturnsFalseWithError(string budgetText)
+    {
+        var input = new SettingsFormInput(
+            true, true, string.Empty, "09:00", "17:00", "15", "3", "", "", "", budgetText);
 
         var ok = UserSettingsEditor.TryBuildEdits(input, out var edits, out var error);
 

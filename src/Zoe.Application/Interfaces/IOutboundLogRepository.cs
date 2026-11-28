@@ -10,6 +10,11 @@ public interface IOutboundLogRepository
 
     Task<IReadOnlyList<OutboundLogEntry>> GetRecentAsync(int limit = 200, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<OutboundLogEntry>> GetByTimeRangeAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken = default);
+
     Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);
 
     Task ClearAsync(CancellationToken cancellationToken = default);

@@ -24,6 +24,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ISecretStore _secretStore;
     private readonly ILlmClient _llmClient;
     private readonly ClaudeLlmClient _claudeClient;
+    private readonly IUsageLedger _usageLedger;
     private readonly TimeProvider _timeProvider;
 
     public SettingsViewModel(
@@ -34,6 +35,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ISecretStore secretStore,
         ILlmClient llmClient,
         ClaudeLlmClient claudeClient,
+        IUsageLedger usageLedger,
         TimeProvider? timeProvider = null)
     {
         _settingsRepository = settingsRepository;
@@ -43,6 +45,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _secretStore = secretStore;
         _llmClient = llmClient;
         _claudeClient = claudeClient;
+        _usageLedger = usageLedger;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -55,6 +58,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<PrivacyRule> PrivacyRules { get; } = [];
 
     public ObservableCollection<OutboundLogItemViewModel> OutboundLogEntries { get; } = [];
+
+    public ObservableCollection<UsageBreakdownItemViewModel> MonthlyUsageBreakdown { get; } = [];
 
     [ObservableProperty]
     private PrivacyRuleKind _newRuleKind = PrivacyRuleKind.App;
@@ -73,6 +78,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _connectionTestResult = string.Empty;
+
+    [ObservableProperty]
+    private string _monthlySpendSummary = "$0.00 / $15.00 this month";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
@@ -99,6 +107,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
         await LoadPrivacyRulesAsync();
         await RefreshOutboundLogAsync();
+        await RefreshUsageAsync(settings.MonthlyBudgetUsd, cancellationToken);
         RefreshApiKeyStatus();
         return settings;
     }
@@ -109,7 +118,29 @@ public sealed partial class SettingsViewModel : ObservableObject
         var updated = UserSettingsEditor.Apply(current, edits, _timeProvider);
         await _settingsRepository.SaveAsync(updated, cancellationToken);
         _autoStartSync.Sync(updated);
+        await RefreshUsageAsync(updated.MonthlyBudgetUsd, cancellationToken);
         return updated;
+    }
+
+    public async Task RefreshUsageAsync(decimal? monthlyBudgetUsd = null, CancellationToken cancellationToken = default)
+    {
+        var budget = monthlyBudgetUsd ?? (await _settingsRepository.GetAsync(cancellationToken))?.MonthlyBudgetUsd ?? 15m;
+        var spent = await _usageLedger.GetMonthToDateAsync(cancellationToken);
+        var breakdown = await _usageLedger.GetMonthBreakdownAsync(cancellationToken);
+
+        var reachedSuffix = spent >= budget ? " (budget reached)" : string.Empty;
+        MonthlySpendSummary = string.Format(
+            CultureInfo.InvariantCulture,
+            "${0:F2} / ${1:F2} this month{2}",
+            spent,
+            budget,
+            reachedSuffix);
+
+        MonthlyUsageBreakdown.Clear();
+        foreach (var (job, calls, cost) in breakdown)
+        {
+            MonthlyUsageBreakdown.Add(UsageBreakdownItemViewModel.Create(job, calls, cost));
+        }
     }
 
     [RelayCommand]
@@ -165,6 +196,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedOutboundLogEntry = selectedId.HasValue
             ? OutboundLogEntries.FirstOrDefault(item => item.Id == selectedId.Value)
             : OutboundLogEntries.FirstOrDefault();
+
+        await RefreshUsageAsync();
     }
 
     [RelayCommand]
@@ -173,6 +206,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         await _outboundLogRepository.ClearAsync();
         OutboundLogEntries.Clear();
         SelectedOutboundLogEntry = null;
+        await RefreshUsageAsync();
     }
 
     // The key comes from a PasswordBox passed as the command parameter, since its Password can't be bound.
@@ -229,9 +263,19 @@ public sealed partial class SettingsViewModel : ObservableObject
                 "You are checking that Zoe, a desktop app, can reach Claude.",
                 "Reply with the single word OK."));
 
-            ConnectionTestResult = response.IsFallback || response.Usage is null
-                ? $"Not connected: {_claudeClient.LastError ?? "Zoe used its offline text."}"
-                : $"OK — {response.Usage.Model} answered ({response.Usage.InputTokens} tokens in, {response.Usage.OutputTokens} out).";
+            if (response.IsFallback || response.Usage is null)
+            {
+                var settings = await _settingsRepository.GetAsync() ?? new UserSettings();
+                var spent = await _usageLedger.GetMonthToDateAsync();
+                ConnectionTestResult = spent >= settings.MonthlyBudgetUsd
+                    ? "Monthly budget reached — Zoe is using offline text."
+                    : $"Not connected: {_claudeClient.LastError ?? "Zoe used its offline text."}";
+            }
+            else
+            {
+                ConnectionTestResult =
+                    $"OK — {response.Usage.Model} answered ({response.Usage.InputTokens} tokens in, {response.Usage.OutputTokens} out).";
+            }
         }
         catch (Exception ex)
         {
@@ -318,5 +362,20 @@ public sealed record OutboundLogItemViewModel(
 
         var singleLine = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return singleLine.Length <= 80 ? singleLine : $"{singleLine[..77]}...";
+    }
+}
+
+public sealed record UsageBreakdownItemViewModel(
+    string Job,
+    int Calls,
+    string Cost)
+{
+    public static UsageBreakdownItemViewModel Create(LlmJob job, int calls, decimal cost)
+    {
+        var formattedCost = cost > 0m && cost < 0.01m
+            ? string.Format(CultureInfo.InvariantCulture, "${0:F4}", cost)
+            : string.Format(CultureInfo.InvariantCulture, "${0:F2}", cost);
+
+        return new UsageBreakdownItemViewModel(job.ToString(), calls, formattedCost);
     }
 }

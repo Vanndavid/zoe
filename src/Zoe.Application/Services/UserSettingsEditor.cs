@@ -41,6 +41,8 @@ public sealed record SettingsEdits
 
     public DateTimeOffset? LastVacuumAt { get; init; }
 
+    public decimal? MonthlyBudgetUsd { get; init; }
+
     public DateTimeOffset? UpdatedAt { get; init; }
 }
 
@@ -54,7 +56,8 @@ public sealed record SettingsFormInput(
     string MaxInterventionsPerHour,
     string QuietHoursStart,
     string QuietHoursEnd,
-    string RawEventRetentionDays = "");
+    string RawEventRetentionDays = "",
+    string MonthlyBudgetUsd = "");
 
 public static class UserSettingsEditor
 {
@@ -64,6 +67,8 @@ public static class UserSettingsEditor
     public const int MaxInterventionsPerHour = 10;
     public const int MinRawEventRetentionDays = 30;
     public const int MaxRawEventRetentionDays = 3650;
+    public const decimal MinMonthlyBudgetUsd = 0m;
+    public const decimal MaxMonthlyBudgetUsd = 1000m;
 
     private const string TimeFormat = "HH:mm";
 
@@ -140,6 +145,15 @@ public static class UserSettingsEditor
                 $"Raw event retention must be 0 (keep forever) or between {MinRawEventRetentionDays} and {MaxRawEventRetentionDays} days.");
         }
 
+        var monthlyBudget = edits.MonthlyBudgetUsd ?? current.MonthlyBudgetUsd;
+        if (monthlyBudget < MinMonthlyBudgetUsd || monthlyBudget > MaxMonthlyBudgetUsd)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                monthlyBudget,
+                $"Monthly budget must be between {MinMonthlyBudgetUsd} and {MaxMonthlyBudgetUsd} USD.");
+        }
+
         var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
 
         return new UserSettings
@@ -161,6 +175,7 @@ public static class UserSettingsEditor
             RawEventRetentionDays = retention,
             CompactedThrough = edits.CompactedThrough ?? current.CompactedThrough,
             LastVacuumAt = edits.LastVacuumAt ?? current.LastVacuumAt,
+            MonthlyBudgetUsd = monthlyBudget,
             UpdatedAt = updatedAt
         };
     }
@@ -275,6 +290,20 @@ public static class UserSettingsEditor
             retention = parsedRetention;
         }
 
+        // Left blank, the monthly budget stays as it is.
+        decimal? monthlyBudget = null;
+        var budgetRaw = input.MonthlyBudgetUsd?.Trim() ?? string.Empty;
+        if (budgetRaw.Length > 0)
+        {
+            if (!TryParseMonthlyBudget(budgetRaw, out var parsedBudget, out var budgetError))
+            {
+                error = budgetError;
+                return false;
+            }
+
+            monthlyBudget = parsedBudget;
+        }
+
         edits = new SettingsEdits
         {
             MonitoringEnabled = input.MonitoringEnabled,
@@ -287,9 +316,28 @@ public static class UserSettingsEditor
             QuietHoursStart = quietStart,
             QuietHoursEnd = quietEnd,
             ClearQuietHours = clearQuietHours,
-            RawEventRetentionDays = retention
+            RawEventRetentionDays = retention,
+            MonthlyBudgetUsd = monthlyBudget
         };
 
+        return true;
+    }
+
+    public static bool TryParseMonthlyBudget(string? value, out decimal budget, out string? error)
+    {
+        budget = 0m;
+        error = null;
+
+        var raw = value?.Trim().TrimStart('$').Trim() ?? string.Empty;
+        if (!decimal.TryParse(raw, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed) ||
+            parsed < MinMonthlyBudgetUsd ||
+            parsed > MaxMonthlyBudgetUsd)
+        {
+            error = $"Monthly budget must be a number between {MinMonthlyBudgetUsd} and {MaxMonthlyBudgetUsd} USD.";
+            return false;
+        }
+
+        budget = parsed;
         return true;
     }
 

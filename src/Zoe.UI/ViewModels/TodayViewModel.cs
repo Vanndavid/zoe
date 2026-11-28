@@ -34,6 +34,7 @@ public sealed partial class TodayViewModel : ObservableObject
     private readonly IGoalRepository _goalRepository;
     private readonly ICommitmentRepository _commitmentRepository;
     private readonly ICommitmentLinkDialogService _linkDialogService;
+    private readonly ISpanCorrectionDialogService _correctionDialogService;
     private readonly TimeProvider _clock;
     private readonly DispatcherTimer _refreshTimer;
     private int _loadVersion;
@@ -43,12 +44,14 @@ public sealed partial class TodayViewModel : ObservableObject
         IGoalRepository goalRepository,
         ICommitmentRepository commitmentRepository,
         ICommitmentLinkDialogService linkDialogService,
+        ISpanCorrectionDialogService correctionDialogService,
         TimeProvider clock)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
         _commitmentRepository = commitmentRepository ?? throw new ArgumentNullException(nameof(commitmentRepository));
         _linkDialogService = linkDialogService ?? throw new ArgumentNullException(nameof(linkDialogService));
+        _correctionDialogService = correctionDialogService ?? throw new ArgumentNullException(nameof(correctionDialogService));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
 
         _selectedDate = LocalDay.Today(_clock);
@@ -59,6 +62,8 @@ public sealed partial class TodayViewModel : ObservableObject
     }
 
     public event Action? CommitmentsChanged;
+
+    public event Action? ClassificationRulesChanged;
 
     public ObservableCollection<TimelineSegmentViewModel> TimelineSegments { get; } = [];
 
@@ -232,6 +237,76 @@ public sealed partial class TodayViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task ChangeSpanAsync(TodaySpanItemViewModel? item)
+    {
+        if (item is null || !item.CanChange)
+        {
+            return;
+        }
+
+        var displaySpan = item.SourceDisplaySpan;
+        if (string.IsNullOrWhiteSpace(displaySpan.Application))
+        {
+            return;
+        }
+
+        var goals = await _goalRepository.GetAllAsync();
+        var result = _correctionDialogService.ShowCorrectionDialog(
+            displaySpan.Application,
+            displaySpan.WindowTitle,
+            displaySpan.Category,
+            displaySpan.GoalId,
+            goals);
+
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using (var scope = _scopeFactory.CreateScope())
+            {
+                var correctionService = scope.ServiceProvider.GetRequiredService<IClassificationCorrectionService>();
+                var sourceSpans = displaySpan.SourceSpans;
+
+                if (result.Scope == CorrectionScope.ThisSpan && sourceSpans is { Count: > 0 })
+                {
+                    foreach (var sourceSpan in sourceSpans)
+                    {
+                        await correctionService.CorrectAsync(
+                            sourceSpan,
+                            result.Category,
+                            result.GoalId,
+                            CorrectionScope.ThisSpan);
+                    }
+                }
+                else
+                {
+                    var targetSpan = SelectRepresentativeSpan(displaySpan);
+                    await correctionService.CorrectAsync(
+                        targetSpan,
+                        result.Category,
+                        result.GoalId,
+                        result.Scope,
+                        result.TitleFragment);
+                }
+            }
+
+            await LoadAsync();
+            if (result.Scope != CorrectionScope.ThisSpan)
+            {
+                ClassificationRulesChanged?.Invoke();
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Couldn't update classification: {ex.Message}";
+            _correctionDialogService.ShowError(ex.Message);
+        }
+    }
+
     public async Task LoadAsync()
     {
         var version = ++_loadVersion;
@@ -386,6 +461,8 @@ public sealed partial class TodayViewModel : ObservableObject
                 ? goalNames.GetValueOrDefault(goalId, string.Empty)
                 : string.Empty;
 
+            var canChange = !isIdle && !string.IsNullOrWhiteSpace(span.Application);
+
             Spans.Add(new TodaySpanItemViewModel(
                 timeRange,
                 FormatDuration(span.Duration),
@@ -393,7 +470,9 @@ public sealed partial class TodayViewModel : ObservableObject
                 title,
                 categoryLabel,
                 brush,
-                goalName));
+                goalName,
+                canChange,
+                span));
         }
     }
 
@@ -461,6 +540,36 @@ public sealed partial class TodayViewModel : ObservableObject
         }
 
         HasCommitments = Commitments.Count > 0;
+    }
+
+    private ActivitySpan SelectRepresentativeSpan(DisplaySpan displaySpan)
+    {
+        if (displaySpan.SourceSpans is { Count: > 0 } sources)
+        {
+            if (!string.IsNullOrWhiteSpace(displaySpan.WindowTitle))
+            {
+                var matchingTitle = sources.LastOrDefault(source =>
+                    string.Equals(source.WindowTitle?.Trim(), displaySpan.WindowTitle, StringComparison.Ordinal));
+                if (matchingTitle is not null)
+                {
+                    return matchingTitle;
+                }
+            }
+
+            return sources[^1];
+        }
+
+        return new ActivitySpan
+        {
+            LocalDate = LocalDay.Of(displaySpan.Start, _clock.LocalTimeZone),
+            Start = displaySpan.Start,
+            End = displaySpan.End,
+            Kind = displaySpan.Kind,
+            Application = displaySpan.Application,
+            WindowTitle = displaySpan.WindowTitle,
+            Category = displaySpan.Category.ToString(),
+            GoalId = displaySpan.GoalId
+        };
     }
 
     private void UpdateCategoryTotals(DayProgress dayProgress)
@@ -568,7 +677,9 @@ public sealed record TodaySpanItemViewModel(
     string WindowTitle,
     string Category,
     Brush CategoryBrush,
-    string GoalName);
+    string GoalName,
+    bool CanChange,
+    DisplaySpan SourceDisplaySpan);
 
 public sealed record TodayCategoryTotalViewModel(
     string CategoryName,

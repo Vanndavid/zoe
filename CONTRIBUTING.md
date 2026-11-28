@@ -149,7 +149,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `CheckInFired` | `CheckInSchedulerService` (*now*) | `kind`, `localDate` |
 | `MonitoringStarted` / `MonitoringStopped` | `MonitoringService` (*now*) | `sessionId` |
 | `SystemSuspended` / `SystemResumed` | `PowerEventsMonitor` (*now*) | — |
-| `ClassificationCorrected` | #21 | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
+| `ClassificationCorrected` | `ClassificationCorrectionService` (*now*) | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
 | `BudgetReached` | `RedactingLlmClient` (*now*) | `month` |
 | `GoalStruggleDismissed` | #30 | `goalId` |
 | `MemoryDistilled` | #33 | `weekStart` |

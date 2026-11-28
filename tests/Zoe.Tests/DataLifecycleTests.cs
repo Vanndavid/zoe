@@ -474,6 +474,14 @@ public class DataExportImportTests : IAsyncLifetime
             });
             await services.GetRequiredService<IActivityRuleService>().AddAsync("Slack", null, ActivityCategory.Communication, goal.Id);
             await services.GetRequiredService<IActivityRuleService>().WhenRelabelledAsync();
+            await services.GetRequiredService<ISpanOverrideRepository>().UpsertAsync(new SpanOverride
+            {
+                SpanStart = new DateTimeOffset(2026, 6, 10, 9, 0, 0, TimeSpan.Zero),
+                Application = "Slack",
+                Category = ActivityCategory.Work,
+                GoalId = goal.Id,
+                UpdatedAt = _clock.GetUtcNow()
+            });
             await services.GetRequiredService<ISpanService>().GetSpansAsync(day);
         });
     }

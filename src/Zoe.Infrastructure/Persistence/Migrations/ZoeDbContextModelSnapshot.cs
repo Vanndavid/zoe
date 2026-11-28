@@ -435,6 +435,33 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.ToTable("Reflections", (string)null);
                 });
 
+            modelBuilder.Entity("Zoe.Domain.Entities.SpanOverride", b =>
+                {
+                    b.Property<long>("SpanStart")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Application")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("GoalId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpanStart", "Application");
+
+                    b.HasIndex("SpanStart");
+
+                    b.ToTable("SpanOverrides", (string)null);
+                });
+
             modelBuilder.Entity("Zoe.Domain.Entities.UserSettings", b =>
                 {
                     b.Property<Guid>("Id")

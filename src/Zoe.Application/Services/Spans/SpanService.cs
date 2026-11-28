@@ -1,6 +1,7 @@
 using Zoe.Application.Interfaces;
 using Zoe.Application.Time;
 using Zoe.Domain.Entities;
+using Zoe.Domain.Enums;
 
 namespace Zoe.Application.Services.Spans;
 
@@ -14,19 +15,22 @@ public sealed class SpanService : ISpanService
     private readonly ISpanLabeler _labeler;
     private readonly TimeProvider _clock;
     private readonly ISettingsRepository? _settingsRepository;
+    private readonly ISpanOverrideRepository? _overrideRepository;
 
     public SpanService(
         IEventStore eventStore,
         ISpanRepository spanRepository,
         ISpanLabeler? labeler = null,
         TimeProvider? clock = null,
-        ISettingsRepository? settingsRepository = null)
+        ISettingsRepository? settingsRepository = null,
+        ISpanOverrideRepository? overrideRepository = null)
     {
         _eventStore = eventStore;
         _spanRepository = spanRepository;
         _labeler = labeler ?? NullSpanLabeler.Instance;
         _clock = clock ?? TimeProvider.System;
         _settingsRepository = settingsRepository;
+        _overrideRepository = overrideRepository;
     }
 
     public async Task<IReadOnlyList<ActivitySpan>> GetSpansAsync(
@@ -131,10 +135,11 @@ public sealed class SpanService : ISpanService
         CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        var (dayStart, _) = LocalDay.Range(today, _clock.LocalTimeZone);
+        var (dayStart, dayEnd) = LocalDay.Range(today, _clock.LocalTimeZone);
         var events = await _eventStore.GetByTimeRangeAsync(dayStart - LookbackWindow, now, ct);
 
-        return SpanBuilder.BuildForDay(events, today, _clock.LocalTimeZone, _labeler, now);
+        var built = SpanBuilder.BuildForDay(events, today, _clock.LocalTimeZone, _labeler, now);
+        return await ApplyOverridesAsync(built, dayStart, dayEnd, ct);
     }
 
     private async Task<IReadOnlyList<ActivitySpan>> BuildAndStorePastDayAsync(
@@ -151,6 +156,7 @@ public sealed class SpanService : ISpanService
 
         var events = await _eventStore.GetByTimeRangeAsync(dayStart - LookbackWindow, queryEnd, ct);
         var built = SpanBuilder.BuildForDay(events, date, _clock.LocalTimeZone, _labeler, now: null);
+        built = await ApplyOverridesAsync(built, dayStart, dayEnd, ct);
 
         if (built.Count > 0)
         {
@@ -158,5 +164,60 @@ public sealed class SpanService : ISpanService
         }
 
         return built;
+    }
+
+    private async Task<IReadOnlyList<ActivitySpan>> ApplyOverridesAsync(
+        IReadOnlyList<ActivitySpan> spans,
+        DateTimeOffset dayStart,
+        DateTimeOffset dayEnd,
+        CancellationToken ct)
+    {
+        if (_overrideRepository is null || spans.Count == 0)
+        {
+            return spans;
+        }
+
+        var overrides = await _overrideRepository.GetByTimeRangeAsync(dayStart, dayEnd, ct);
+        if (overrides.Count == 0)
+        {
+            return spans;
+        }
+
+        var overridesByStart = overrides
+            .GroupBy(item => item.SpanStart.UtcTicks)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var result = new List<ActivitySpan>(spans.Count);
+        foreach (var span in spans)
+        {
+            if (span.Kind == SpanKind.Active &&
+                !string.IsNullOrWhiteSpace(span.Application) &&
+                overridesByStart.TryGetValue(span.Start.UtcTicks, out var candidates))
+            {
+                var match = candidates.FirstOrDefault(item =>
+                    string.Equals(item.Application, span.Application, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    result.Add(new ActivitySpan
+                    {
+                        Id = span.Id,
+                        LocalDate = span.LocalDate,
+                        Start = span.Start,
+                        End = span.End,
+                        Kind = span.Kind,
+                        Application = span.Application,
+                        WindowTitle = span.WindowTitle,
+                        Category = match.Category.ToString(),
+                        GoalId = match.GoalId,
+                        SessionId = span.SessionId
+                    });
+                    continue;
+                }
+            }
+
+            result.Add(span);
+        }
+
+        return result;
     }
 }

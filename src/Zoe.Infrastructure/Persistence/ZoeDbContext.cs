@@ -35,6 +35,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<ClassificationRule> ClassificationRules => Set<ClassificationRule>();
 
+    public DbSet<SpanOverride> SpanOverrides => Set<SpanOverride>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -220,6 +222,17 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(rule => rule.Source).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(rule => rule.CreatedAt).HasConversion(dateTimeOffsetConverter);
             entity.HasIndex(rule => rule.Order);
+        });
+
+        modelBuilder.Entity<SpanOverride>(entity =>
+        {
+            entity.ToTable("SpanOverrides");
+            entity.HasKey(item => new { item.SpanStart, item.Application });
+            entity.Property(item => item.SpanStart).HasConversion(dateTimeOffsetConverter);
+            entity.Property(item => item.Application).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.Category).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(item => item.UpdatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(item => item.SpanStart);
         });
     }
 }

@@ -86,6 +86,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<ITodayViewNavigator>(new WpfTodayViewNavigator(OpenTodayView));
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<ICommitmentLinkDialogService, WpfCommitmentLinkDialogService>();
+                    services.AddSingleton<ISpanCorrectionDialogService, WpfSpanCorrectionDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<CheckInsViewModel>();

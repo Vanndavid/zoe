@@ -25,5 +25,6 @@ public enum EventType
     MonitoringStopped,
     SystemSuspended,
     SystemResumed,
-    BudgetReached
+    BudgetReached,
+    ClassificationCorrected
 }

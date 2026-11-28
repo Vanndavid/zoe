@@ -153,7 +153,18 @@
                                                 </DataTemplate>
                                             </GridViewColumn.CellTemplate>
                                         </GridViewColumn>
-                                        <GridViewColumn Header="Goal" DisplayMemberBinding="{Binding GoalName}" Width="110"/>
+                                         <GridViewColumn Header="Goal" DisplayMemberBinding="{Binding GoalName}" Width="100"/>
+                                        <GridViewColumn Header="" Width="74">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="Change…"
+                                                            Padding="6,1"
+                                                            Visibility="{Binding CanChange, Converter={StaticResource BooleanToVisibility}}"
+                                                            Command="{Binding DataContext.ChangeSpanCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                            CommandParameter="{Binding}"/>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
                                     </GridView>
                                 </ListView.View>
                             </ListView>

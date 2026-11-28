@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IReflectionRepository, SqliteReflectionRepository>();
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
+        services.AddSingleton<ISpanOverrideRepository, SqliteSpanOverrideRepository>();
         services.AddSingleton<IClassificationRuleRepository, SqliteClassificationRuleRepository>();
         services.AddSingleton<ActivityClassifier>();
         services.AddSingleton<IActivityClassifier>(provider => provider.GetRequiredService<ActivityClassifier>());
@@ -54,6 +55,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
 
         services.AddScoped<ISpanService, SpanService>();
+        services.AddScoped<IClassificationCorrectionService, ClassificationCorrectionService>();
         services.AddScoped<IGoalProgressService, GoalProgressService>();
         services.AddScoped<IContextService, ContextService>();
         services.AddScoped<IGoalService, GoalService>();

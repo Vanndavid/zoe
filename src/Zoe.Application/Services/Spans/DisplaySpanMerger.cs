@@ -16,7 +16,8 @@ public sealed record DisplaySpan(
     string? WindowTitle,
     ActivityCategory Category,
     Guid? GoalId,
-    int MergedCount);
+    int MergedCount,
+    IReadOnlyList<ActivitySpan>? SourceSpans = null);
 
 /// <summary>
 /// Merges consecutive spans with the same kind, application (case-insensitive) and category
@@ -44,6 +45,7 @@ public static class DisplaySpanMerger
         }
 
         var merged = new List<DisplaySpan>();
+        var sourceGroups = new List<List<ActivitySpan>>();
 
         foreach (var span in ordered)
         {
@@ -56,6 +58,7 @@ public static class DisplaySpanMerger
                 var current = merged[^1];
                 var earliestStart = span.Start < current.Start ? span.Start : current.Start;
                 var latestEnd = span.End > current.End ? span.End : current.End;
+                sourceGroups[^1].Add(span);
                 merged[^1] = current with
                 {
                     Start = earliestStart,
@@ -68,6 +71,8 @@ public static class DisplaySpanMerger
             }
             else
             {
+                var group = new List<ActivitySpan> { span };
+                sourceGroups.Add(group);
                 merged.Add(new DisplaySpan(
                     Start: span.Start,
                     End: span.End,
@@ -77,7 +82,8 @@ public static class DisplaySpanMerger
                     WindowTitle: title,
                     Category: category,
                     GoalId: isIdle ? null : span.GoalId,
-                    MergedCount: 1));
+                    MergedCount: 1,
+                    SourceSpans: group));
             }
         }
 

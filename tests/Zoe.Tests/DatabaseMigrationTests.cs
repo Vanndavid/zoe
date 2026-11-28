@@ -70,6 +70,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_AddActivitySpans", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddPrivacy", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddMonthlyBudget", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddSpanOverrides", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -78,6 +79,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains("ActivitySpans", migratedTables);
         Assert.Contains("PrivacyRules", migratedTables);
         Assert.Contains("OutboundLog", migratedTables);
+        Assert.Contains("SpanOverrides", migratedTables);
 
         var migratedIndexes = await GetSqliteObjectsAsync(migratedPath, "index");
         Assert.Contains("IX_Reflections_LocalDate", migratedIndexes);
@@ -87,6 +89,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains("IX_ActivitySpans_LocalDate", migratedIndexes);
         Assert.Contains("IX_OutboundLog_At", migratedIndexes);
         Assert.Contains("IX_PrivacyRules_Kind_Pattern", migratedIndexes);
+        Assert.Contains("IX_SpanOverrides_SpanStart", migratedIndexes);
         Assert.Equal(7, await db.PrivacyRules.AsNoTracking().CountAsync());
     }
 

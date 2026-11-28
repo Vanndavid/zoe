@@ -34,6 +34,7 @@ public partial class MainViewModel : ObservableObject
         TodayView = todayViewModel;
         CheckIns = checkInsViewModel;
         ActivityRules = activityRulesViewModel;
+        TodayView.ClassificationRulesChanged += () => _ = ActivityRules.LoadAsync();
         Today = todayCommitmentViewModel;
         CheckIns.OutcomeChanged += () => _ = Today.LoadAsync();
         Data = dataViewModel;

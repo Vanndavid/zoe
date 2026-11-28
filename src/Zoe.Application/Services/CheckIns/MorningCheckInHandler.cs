@@ -5,21 +5,27 @@ using Zoe.Domain.Enums;
 namespace Zoe.Application.Services.CheckIns;
 
 /// <summary>
-/// Morning check-in: asks for the one thing that matters today, unless today already has one.
+/// Morning check-in: after two silent check-in days lowers the ask to one line; otherwise follows up
+/// on open commitments from the previous check-in day (within 3 days) before asking for today's one thing.
 /// </summary>
 public sealed class MorningCheckInHandler : ICheckInHandler
 {
+    private const int MaxFollowUpAgeDays = 3;
+
     private readonly ICommitmentRepository _commitments;
     private readonly ISettingsRepository _settingsRepository;
+    private readonly ICheckInDayService _checkInDays;
     private readonly IPromptService _prompts;
 
     public MorningCheckInHandler(
         ICommitmentRepository commitments,
         ISettingsRepository settingsRepository,
+        ICheckInDayService checkInDays,
         IPromptService prompts)
     {
         _commitments = commitments;
         _settingsRepository = settingsRepository;
+        _checkInDays = checkInDays;
         _prompts = prompts;
     }
 
@@ -27,6 +33,16 @@ public sealed class MorningCheckInHandler : ICheckInHandler
 
     public async Task RunAsync(DateOnly localDate, CancellationToken ct = default)
     {
+        var settings = await _settingsRepository.GetAsync(ct) ?? new UserSettings();
+
+        if (await HasTwoSilentPreviousDaysAsync(settings, localDate, ct))
+        {
+            await _prompts.ShowAsync(BuildOneLinePrompt(localDate), ct);
+            return;
+        }
+
+        await ShowPreviousDayFollowUpsAsync(settings, localDate, ct);
+
         var today = await _commitments.GetForDateAsync(localDate, ct);
         if (today.Any(commitment => CheckInPrompts.IsMorningCommitment(commitment, localDate)))
         {
@@ -61,6 +77,60 @@ public sealed class MorningCheckInHandler : ICheckInHandler
                 new PromptButton(CheckInPrompts.SkipButton, "Skip today")
             ],
             TextBoxPlaceholder: "One thing, in a few words");
+    }
+
+    public static PromptRequest BuildOneLinePrompt(DateOnly localDate) =>
+        new(
+            Kind: CheckInPrompts.OneLineKind,
+            ReferenceId: CheckInPrompts.FormatDate(localDate),
+            Title: "Just one line?",
+            BodyLines: [CheckInPrompts.OneLinePromptText],
+            Buttons:
+            [
+                new PromptButton(CheckInPrompts.SendButton, "Send")
+            ],
+            TextBoxPlaceholder: "One line about yesterday...");
+
+    private async Task<bool> HasTwoSilentPreviousDaysAsync(
+        UserSettings settings,
+        DateOnly localDate,
+        CancellationToken ct)
+    {
+        if (CheckInSchedule.PreviousCheckInDay(settings, localDate) is not { } previousDay ||
+            CheckInSchedule.PreviousCheckInDay(settings, previousDay) is not { } twoBack)
+        {
+            return false;
+        }
+
+        return await _checkInDays.GetStatusAsync(previousDay, ct) == CheckInDayStatus.Silent &&
+               await _checkInDays.GetStatusAsync(twoBack, ct) == CheckInDayStatus.Silent;
+    }
+
+    private async Task ShowPreviousDayFollowUpsAsync(
+        UserSettings settings,
+        DateOnly localDate,
+        CancellationToken ct)
+    {
+        if (CheckInSchedule.PreviousCheckInDay(settings, localDate) is not { } previousDay)
+        {
+            return;
+        }
+
+        if (localDate.DayNumber - previousDay.DayNumber > MaxFollowUpAgeDays)
+        {
+            return;
+        }
+
+        var previousCommitments = await _commitments.GetForDateAsync(previousDay, ct);
+        foreach (var commitment in previousCommitments.Where(c => c.Status == CommitmentStatus.Open))
+        {
+            await _prompts.ShowAsync(
+                EveningCheckInHandler.BuildOutcomePrompt(
+                    commitment,
+                    title: "Good morning",
+                    question: "Yesterday's one thing — did it happen?"),
+                ct);
+        }
     }
 
     private async Task<string?> BuildPreviousOutcomeLineAsync(

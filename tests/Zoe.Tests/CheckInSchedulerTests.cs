@@ -347,8 +347,9 @@ public class CheckInSchedulerTests : IAsyncLifetime
         using var provider = services.BuildServiceProvider();
 
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
-        var hostedServices = provider.GetServices<IHostedService>();
-        Assert.IsType<CheckInSchedulerService>(Assert.Single(hostedServices));
+        var hostedServices = provider.GetServices<IHostedService>().ToList();
+        Assert.Contains(hostedServices, service => service is CheckInSchedulerService);
+        Assert.Contains(hostedServices, service => service is CheckInReminderService);
     }
 
     private static FakeTimeProvider CreateClock(DateOnly date, TimeOnly time)

@@ -71,12 +71,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPromptDispatcher, PromptDispatcher>();
         services.AddScoped<IPromptResponseHandler, DebugPromptResponseHandler>();
 
-        // Daily check-in (Stage 1b). The scheduler that runs them is added by AddZoeCheckIns.
+        // Daily check-in (Stage 1b). The scheduler and reminder loops are added by AddZoeCheckIns.
+        services.TryAddScoped<ICheckInDayService, CheckInDayService>();
         services.AddScoped<ICheckInHandler, MorningCheckInHandler>();
         services.AddScoped<ICheckInHandler, EveningCheckInHandler>();
         services.AddScoped<IPromptResponseHandler, MorningCheckInResponseHandler>();
         services.AddScoped<IPromptResponseHandler, EveningCheckInResponseHandler>();
         services.AddScoped<IPromptResponseHandler, EveningNoneResponseHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, OneLineResponseHandler>());
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();
@@ -132,12 +134,16 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the background check-in scheduler. Intended for the WPF app only.
+    /// Registers the background check-in scheduler, reminder loop, and check-in day status service.
+    /// Intended for the WPF app only.
     /// </summary>
     public static IServiceCollection AddZoeCheckIns(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<ICheckInDayService, CheckInDayService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, OneLineResponseHandler>());
         services.AddHostedService<CheckInSchedulerService>();
+        services.AddHostedService<CheckInReminderService>();
         return services;
     }
 

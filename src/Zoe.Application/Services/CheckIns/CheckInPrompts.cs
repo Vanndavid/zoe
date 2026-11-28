@@ -12,6 +12,7 @@ public static class CheckInPrompts
     public const string MorningKind = "checkin.morning";
     public const string EveningKind = "checkin.evening";
     public const string EveningNoneKind = "checkin.evening.none";
+    public const string OneLineKind = "checkin.oneline";
 
     public const string CommitButton = "commit";
     public const string SkipButton = "skip";
@@ -20,6 +21,12 @@ public static class CheckInPrompts
     public const string MissedButton = "missed";
     public const string MovedButton = "moved";
     public const string NotNowButton = "notnow";
+    public const string SendButton = "send";
+
+    public const string OneLinePromptText = "Just one line about yesterday?";
+
+    public static bool IsCheckInPromptKind(string? kind) =>
+        kind is MorningKind or EveningKind or EveningNoneKind or OneLineKind;
 
     private const string DateFormat = "yyyy-MM-dd";
 

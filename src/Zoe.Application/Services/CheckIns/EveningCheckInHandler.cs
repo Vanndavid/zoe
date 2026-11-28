@@ -38,12 +38,15 @@ public sealed class EveningCheckInHandler : ICheckInHandler
     }
 
     // #22 adds an evidence line and a "wrong" button; #16 reuses this prompt the next morning.
-    public static PromptRequest BuildOutcomePrompt(Commitment commitment) =>
+    public static PromptRequest BuildOutcomePrompt(
+        Commitment commitment,
+        string title = "Evening check-in",
+        string question = "Did you do it?") =>
         new(
             Kind: CheckInPrompts.EveningKind,
             ReferenceId: commitment.Id.ToString(),
-            Title: "Evening check-in",
-            BodyLines: [commitment.Text, "Did you do it?"],
+            Title: title,
+            BodyLines: [commitment.Text, question],
             Buttons:
             [
                 new PromptButton(CheckInPrompts.KeptButton, "Yes"),

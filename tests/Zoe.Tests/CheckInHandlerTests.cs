@@ -133,7 +133,8 @@ public class CheckInHandlerTests
 
         await MorningHandler().RunAsync(Tuesday);
 
-        Assert.Equal(["What's the one thing today?"], Assert.Single(_prompts.Shown).BodyLines);
+        var morningPrompt = Assert.Single(_prompts.Shown, prompt => prompt.Kind == "checkin.morning");
+        Assert.Equal(["What's the one thing today?"], morningPrompt.BodyLines);
     }
 
     [Theory]
@@ -411,6 +412,7 @@ public class CheckInHandlerTests
                 Assert.Contains("checkin.morning", responseKinds);
                 Assert.Contains("checkin.evening", responseKinds);
                 Assert.Contains("checkin.evening.none", responseKinds);
+                Assert.Contains("checkin.oneline", responseKinds);
             }
 
             var dispatcher = provider.GetRequiredService<IPromptDispatcher>();
@@ -440,7 +442,8 @@ public class CheckInHandlerTests
 
     private FixedSettingsRepository Settings() => new(_settings);
 
-    private MorningCheckInHandler MorningHandler() => new(_repository, Settings(), _prompts);
+    private MorningCheckInHandler MorningHandler() =>
+        new(_repository, Settings(), new FixedCheckInDayService(CheckInDayStatus.NotShown), _prompts);
 
     private EveningCheckInHandler EveningHandler() => new(_repository, _prompts);
 
@@ -521,5 +524,39 @@ internal sealed class InMemoryCommitmentRepository : ICommitmentRepository
     {
         await UpdateAsync(updatedOld, ct);
         await AddAsync(successor, ct);
+    }
+}
+
+internal sealed class FixedCheckInDayService : ICheckInDayService
+{
+    private readonly Func<DateOnly, CheckInDayStatus> _resolver;
+
+    public FixedCheckInDayService(CheckInDayStatus status)
+        : this(_ => status)
+    {
+    }
+
+    public FixedCheckInDayService(Func<DateOnly, CheckInDayStatus> resolver) => _resolver = resolver;
+
+    public Task<CheckInDayStatus> GetStatusAsync(DateOnly localDate, CancellationToken ct = default) =>
+        Task.FromResult(_resolver(localDate));
+
+    public Task<IReadOnlyList<(DateOnly Date, CheckInDayStatus Status)>> GetRangeAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default)
+    {
+        if (from > to)
+        {
+            return Task.FromResult<IReadOnlyList<(DateOnly Date, CheckInDayStatus Status)>>([]);
+        }
+
+        var list = new List<(DateOnly Date, CheckInDayStatus Status)>();
+        for (var date = from; date <= to; date = date.AddDays(1))
+        {
+            list.Add((date, _resolver(date)));
+        }
+
+        return Task.FromResult<IReadOnlyList<(DateOnly Date, CheckInDayStatus Status)>>(list);
     }
 }

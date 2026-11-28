@@ -64,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IReflectionService, ReflectionService>();
         services.AddScoped<ICommitmentService, CommitmentService>();
+        services.AddScoped<ICommitmentEvidenceService, CommitmentEvidenceService>();
         services.AddScoped<IDataExportService, DataExportService>();
         services.TryAddSingleton<IBackupProtector>(_ => BackupProtectors.ForCurrentPlatform());
         services.AddSingleton<IDatabaseRestoreService, DatabaseRestoreService>();
@@ -89,6 +90,7 @@ public static class ServiceCollectionExtensions
 
         // Hosts with a system tray (the WPF app) register their own after this.
         services.AddSingleton<ITrayStatus, NullTrayStatus>();
+        services.AddSingleton<ITodayViewNavigator, NullTodayViewNavigator>();
 
         return services;
     }

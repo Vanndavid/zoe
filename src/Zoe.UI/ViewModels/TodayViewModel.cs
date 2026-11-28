@@ -11,12 +11,13 @@ using Zoe.Application.Services.Spans;
 using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
+using Zoe.UI.Services;
 
 namespace Zoe.UI.ViewModels;
 
 /// <summary>
-/// The Today tab: a date-navigable timeline bar, merged span list, category totals
-/// for the selected day, and weekly progress bars for active goals.
+/// The Today tab: a date-navigable timeline bar, merged span list, commitments with observed time,
+/// category totals for the selected day, and weekly progress bars for active goals.
 /// </summary>
 public sealed partial class TodayViewModel : ObservableObject
 {
@@ -31,6 +32,8 @@ public sealed partial class TodayViewModel : ObservableObject
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IGoalRepository _goalRepository;
+    private readonly ICommitmentRepository _commitmentRepository;
+    private readonly ICommitmentLinkDialogService _linkDialogService;
     private readonly TimeProvider _clock;
     private readonly DispatcherTimer _refreshTimer;
     private int _loadVersion;
@@ -38,10 +41,14 @@ public sealed partial class TodayViewModel : ObservableObject
     public TodayViewModel(
         IServiceScopeFactory scopeFactory,
         IGoalRepository goalRepository,
+        ICommitmentRepository commitmentRepository,
+        ICommitmentLinkDialogService linkDialogService,
         TimeProvider clock)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
+        _commitmentRepository = commitmentRepository ?? throw new ArgumentNullException(nameof(commitmentRepository));
+        _linkDialogService = linkDialogService ?? throw new ArgumentNullException(nameof(linkDialogService));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
 
         _selectedDate = LocalDay.Today(_clock);
@@ -51,9 +58,13 @@ public sealed partial class TodayViewModel : ObservableObject
         _refreshTimer.Start();
     }
 
+    public event Action? CommitmentsChanged;
+
     public ObservableCollection<TimelineSegmentViewModel> TimelineSegments { get; } = [];
 
     public ObservableCollection<TodaySpanItemViewModel> Spans { get; } = [];
+
+    public ObservableCollection<TodayCommitmentEvidenceViewModel> Commitments { get; } = [];
 
     public ObservableCollection<TodayCategoryTotalViewModel> CategoryTotals { get; } = [];
 
@@ -84,6 +95,12 @@ public sealed partial class TodayViewModel : ObservableObject
     private bool _hasSpans;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoCommitments))]
+    private bool _hasCommitments;
+
+    public bool HasNoCommitments => !HasCommitments;
+
+    [ObservableProperty]
     private string _summaryLineText = "Active: 0m   •   Idle: 0m";
 
     [ObservableProperty]
@@ -103,6 +120,10 @@ public sealed partial class TodayViewModel : ObservableObject
 
     public bool IsToday => SelectedDate == LocalDay.Today(_clock);
 
+    public string CommitmentsHeading => IsToday
+        ? "Today's commitments"
+        : $"Commitments ({SelectedDate.ToString("d MMM", CultureInfo.CurrentCulture)})";
+
     public string WeekHeading
     {
         get
@@ -117,10 +138,24 @@ public sealed partial class TodayViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(SelectedDateTime));
         OnPropertyChanged(nameof(IsToday));
+        OnPropertyChanged(nameof(CommitmentsHeading));
         OnPropertyChanged(nameof(WeekHeading));
         NextDayCommand.NotifyCanExecuteChanged();
         SyncAutoRefreshTimer();
         _ = LoadAsync();
+    }
+
+    public void NavigateToDate(DateOnly localDate)
+    {
+        if (SelectedDate != localDate)
+        {
+            SelectedDate = localDate;
+        }
+        else
+        {
+            SyncAutoRefreshTimer();
+            _ = LoadAsync();
+        }
     }
 
     [RelayCommand]
@@ -153,6 +188,50 @@ public sealed partial class TodayViewModel : ObservableObject
     [RelayCommand]
     private Task RefreshAsync() => LoadAsync();
 
+    [RelayCommand]
+    private async Task LinkCommitmentGoalAsync(TodayCommitmentEvidenceViewModel? item)
+    {
+        if (item is null || !item.CanLink)
+        {
+            return;
+        }
+
+        try
+        {
+            var commitment = await _commitmentRepository.GetByIdAsync(item.Id);
+            if (commitment is null || commitment.Status != CommitmentStatus.Open)
+            {
+                await LoadAsync();
+                return;
+            }
+
+            var goals = await _goalRepository.GetAllAsync();
+            var result = _linkDialogService.ShowLinkDialog(commitment, goals);
+            if (result is null)
+            {
+                return;
+            }
+
+            using (var scope = _scopeFactory.CreateScope())
+            {
+                var service = scope.ServiceProvider.GetRequiredService<ICommitmentService>();
+                await service.UpdateDetailsAsync(
+                    commitment.Id,
+                    goalId: result.GoalId,
+                    clearGoal: result.ClearGoal,
+                    targetMinutes: result.TargetMinutes);
+            }
+
+            await LoadAsync();
+            CommitmentsChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            StatusText = ex.Message;
+            _linkDialogService.ShowError(ex.Message);
+        }
+    }
+
     public async Task LoadAsync()
     {
         var version = ++_loadVersion;
@@ -166,15 +245,23 @@ public sealed partial class TodayViewModel : ObservableObject
             IReadOnlyList<ActivitySpan> rawSpans;
             DayProgress dayProgress;
             WeekProgress weekProgress;
+            var commitments = await _commitmentRepository.GetForDateAsync(date);
+            var evidenceByCommitment = new Dictionary<Guid, CommitmentEvidence?>();
 
             using (var scope = _scopeFactory.CreateScope())
             {
                 var spanService = scope.ServiceProvider.GetRequiredService<ISpanService>();
                 var progressService = scope.ServiceProvider.GetRequiredService<IGoalProgressService>();
+                var evidenceService = scope.ServiceProvider.GetRequiredService<ICommitmentEvidenceService>();
 
                 rawSpans = await spanService.GetSpansAsync(date);
                 dayProgress = await progressService.GetDayAsync(date);
                 weekProgress = await progressService.GetWeekAsync(date);
+
+                foreach (var commitment in commitments)
+                {
+                    evidenceByCommitment[commitment.Id] = await evidenceService.GetAsync(commitment);
+                }
             }
 
             var goals = await _goalRepository.GetAllAsync();
@@ -189,6 +276,7 @@ public sealed partial class TodayViewModel : ObservableObject
 
             UpdateTimelineBar(rawSpans, zone);
             UpdateMergedSpans(rawSpans, goalNames, zone);
+            UpdateCommitments(commitments, evidenceByCommitment, goalNames);
             UpdateCategoryTotals(dayProgress);
             UpdateWeeklyGoals(weekProgress);
 
@@ -309,6 +397,72 @@ public sealed partial class TodayViewModel : ObservableObject
         }
     }
 
+    private void UpdateCommitments(
+        IReadOnlyList<Commitment> commitments,
+        IReadOnlyDictionary<Guid, CommitmentEvidence?> evidenceByCommitment,
+        IReadOnlyDictionary<Guid, string> goalNames)
+    {
+        Commitments.Clear();
+
+        foreach (var commitment in commitments.OrderBy(c => c.CreatedAt))
+        {
+            var status = commitment.Status switch
+            {
+                CommitmentStatus.Open => "Open",
+                CommitmentStatus.Kept => "Kept",
+                CommitmentStatus.Partial => "Partly",
+                CommitmentStatus.Missed => "Missed",
+                CommitmentStatus.Renegotiated => "Moved",
+                CommitmentStatus.NoAnswer => "No answer",
+                _ => commitment.Status.ToString()
+            };
+
+            var goalName = commitment.GoalId is { } goalId
+                ? goalNames.GetValueOrDefault(goalId, "Linked goal")
+                : string.Empty;
+
+            evidenceByCommitment.TryGetValue(commitment.Id, out var evidence);
+
+            string evidenceText;
+            var progressPercent = 0.0;
+            var hasTarget = false;
+
+            if (evidence is not null)
+            {
+                var observedText = FormatDuration(evidence.Observed);
+                if (evidence.TargetMinutes is { } targetMinutes and > 0)
+                {
+                    var targetText = FormatDuration(TimeSpan.FromMinutes(targetMinutes));
+                    evidenceText = $"{observedText} / {targetText}";
+                    progressPercent = Math.Clamp(evidence.Observed.TotalMinutes / targetMinutes * 100.0, 0.0, 100.0);
+                    hasTarget = true;
+                }
+                else
+                {
+                    evidenceText = $"{observedText} observed";
+                }
+            }
+            else
+            {
+                evidenceText = string.Empty;
+            }
+
+            Commitments.Add(new TodayCommitmentEvidenceViewModel(
+                commitment.Id,
+                commitment.Text,
+                status,
+                goalName,
+                !string.IsNullOrEmpty(goalName),
+                evidenceText,
+                !string.IsNullOrEmpty(evidenceText),
+                progressPercent,
+                hasTarget,
+                commitment.Status == CommitmentStatus.Open));
+        }
+
+        HasCommitments = Commitments.Count > 0;
+    }
+
     private void UpdateCategoryTotals(DayProgress dayProgress)
     {
         CategoryTotals.Clear();
@@ -377,29 +531,8 @@ public sealed partial class TodayViewModel : ObservableObject
     private static string FormatClockTime(DateTimeOffset instant, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(instant, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 
-    private static string FormatDuration(TimeSpan duration)
-    {
-        if (duration <= TimeSpan.Zero)
-        {
-            return "0m";
-        }
-
-        if (duration < TimeSpan.FromMinutes(1))
-        {
-            return "<1m";
-        }
-
-        var totalMinutes = (int)Math.Round(duration.TotalMinutes, MidpointRounding.AwayFromZero);
-        var hours = totalMinutes / 60;
-        var minutes = totalMinutes % 60;
-
-        if (hours > 0 && minutes > 0)
-        {
-            return $"{hours}h {minutes}m";
-        }
-
-        return hours > 0 ? $"{hours}h" : $"{minutes}m";
-    }
+    private static string FormatDuration(TimeSpan duration) =>
+        CommitmentEvidenceService.FormatDuration(duration);
 
     private static Brush BrushForCategory(ActivityCategory category) => category switch
     {
@@ -442,6 +575,18 @@ public sealed record TodayCategoryTotalViewModel(
     string DurationText,
     string PercentText,
     Brush Brush);
+
+public sealed record TodayCommitmentEvidenceViewModel(
+    Guid Id,
+    string Text,
+    string Status,
+    string GoalName,
+    bool HasGoal,
+    string EvidenceText,
+    bool HasEvidence,
+    double ProgressPercent,
+    bool HasTarget,
+    bool CanLink);
 
 public sealed record TodayGoalProgressViewModel(
     string GoalName,

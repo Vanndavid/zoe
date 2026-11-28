@@ -38,6 +38,8 @@ public partial class MainViewModel : ObservableObject
         CheckIns.OutcomeChanged += () => _ = Today.LoadAsync();
         Data = dataViewModel;
         Data.DataReplaced += () => _ = LoadAsync();
+        Today.CommitmentsChanged += () => _ = TodayView.LoadAsync();
+        TodayView.CommitmentsChanged += () => _ = Today.LoadAsync();
         _monitoringController = monitoringController;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
@@ -73,6 +75,9 @@ public partial class MainViewModel : ObservableObject
     public TodayCommitmentViewModel Today { get; }
 
     public DataViewModel Data { get; }
+
+    [ObservableProperty]
+    private int _selectedTabIndex;
 
     [ObservableProperty]
     private string _monitoringButtonText = "Start Monitoring";
@@ -245,6 +250,7 @@ public partial class MainViewModel : ObservableObject
         if (e.PropertyName == nameof(GoalsViewModel.StatusText) && !string.IsNullOrEmpty(Goals.StatusText))
         {
             StatusText = Goals.StatusText;
+            _ = Today.LoadAsync();
             _ = TodayView.LoadAsync();
         }
     }

@@ -16,19 +16,22 @@ public sealed class EveningCheckInResponseHandler : IPromptResponseHandler
     private readonly ISettingsRepository _settingsRepository;
     private readonly TimeProvider _clock;
     private readonly ILogger<EveningCheckInResponseHandler> _logger;
+    private readonly ITodayViewNavigator? _todayViewNavigator;
 
     public EveningCheckInResponseHandler(
         ICommitmentService commitmentService,
         ICommitmentRepository commitments,
         ISettingsRepository settingsRepository,
         TimeProvider clock,
-        ILogger<EveningCheckInResponseHandler> logger)
+        ILogger<EveningCheckInResponseHandler> logger,
+        ITodayViewNavigator? todayViewNavigator = null)
     {
         _commitmentService = commitmentService;
         _commitments = commitments;
         _settingsRepository = settingsRepository;
         _clock = clock;
         _logger = logger;
+        _todayViewNavigator = todayViewNavigator;
     }
 
     public string Kind => CheckInPrompts.EveningKind;
@@ -45,7 +48,10 @@ public sealed class EveningCheckInResponseHandler : IPromptResponseHandler
             _ => null
         };
 
-        if (outcome is null && response.ButtonId != CheckInPrompts.MovedButton)
+        var isMoved = response.ButtonId == CheckInPrompts.MovedButton;
+        var isWrong = response.ButtonId == CheckInPrompts.WrongButton;
+
+        if (outcome is null && !isMoved && !isWrong)
         {
             return;
         }
@@ -62,6 +68,12 @@ public sealed class EveningCheckInResponseHandler : IPromptResponseHandler
             _logger.LogInformation(
                 "Ignoring a stale or duplicate evening check-in answer for commitment {CommitmentId}",
                 commitmentId);
+            return;
+        }
+
+        if (isWrong)
+        {
+            _todayViewNavigator?.OpenTodayView(commitment.LocalDate);
             return;
         }
 

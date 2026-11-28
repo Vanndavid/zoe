@@ -166,7 +166,7 @@ Interactive prompts (toasts with buttons and a text box) go through `IPromptServ
 |---|---|---|---|
 | `debug.test` | #11 | anything | two sample buttons |
 | `checkin.morning` | #13 | local date `yyyy-MM-dd` | `commit`, `skip` |
-| `checkin.evening` | #14 (#22 adds `wrong`) | commitment id | `kept`, `partial`, `missed`, `moved`, `wrong` |
+| `checkin.evening` | #14, #22 | commitment id | `kept`, `partial`, `missed`, `moved`, `wrong` |
 | `checkin.evening.none` | #14 | local date | `commit`, `notnow` |
 | `checkin.oneline` | #16 | local date | `send` |
 | `checkin.morning.suggest` | #27 | commitment id | `use`, `keep` |

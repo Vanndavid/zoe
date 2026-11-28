@@ -20,6 +20,7 @@ public static class CheckInPrompts
     public const string PartialButton = "partial";
     public const string MissedButton = "missed";
     public const string MovedButton = "moved";
+    public const string WrongButton = "wrong";
     public const string NotNowButton = "notnow";
     public const string SendButton = "send";
 

@@ -83,7 +83,9 @@ public partial class App : System.Windows.Application
                         ShowMainWindow,
                         QuitApplicationAsync));
                     services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
+                    services.AddSingleton<ITodayViewNavigator>(new WpfTodayViewNavigator(OpenTodayView));
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
+                    services.AddSingleton<ICommitmentLinkDialogService, WpfCommitmentLinkDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<CheckInsViewModel>();
@@ -276,6 +278,36 @@ public partial class App : System.Windows.Application
         {
             _logger?.LogError(ex, "Failed to show debug test prompt");
         }
+    }
+
+    private void OpenTodayView(DateOnly localDate)
+    {
+        if (_host is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            OpenTodayViewOnUiThread(localDate);
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(() => OpenTodayViewOnUiThread(localDate));
+        }
+    }
+
+    private void OpenTodayViewOnUiThread(DateOnly localDate)
+    {
+        if (_host is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        ShowMainWindow();
+        var mainViewModel = _host.Services.GetRequiredService<MainViewModel>();
+        mainViewModel.SelectedTabIndex = 0;
+        mainViewModel.TodayView.NavigateToDate(localDate);
     }
 
     private void ShowMainWindow()

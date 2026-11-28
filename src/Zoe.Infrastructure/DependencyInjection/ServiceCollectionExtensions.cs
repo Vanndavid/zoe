@@ -54,6 +54,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
 
         services.AddScoped<ISpanService, SpanService>();
+        services.AddScoped<IGoalProgressService, GoalProgressService>();
         services.AddScoped<IContextService, ContextService>();
         services.AddScoped<IGoalService, GoalService>();
         services.AddScoped<ITimelineService, TimelineService>();

@@ -22,6 +22,7 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel(
         MonitoringController monitoringController,
+        TodayViewModel todayViewModel,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel,
@@ -29,6 +30,7 @@ public partial class MainViewModel : ObservableObject
         TodayCommitmentViewModel todayCommitmentViewModel,
         DataViewModel dataViewModel)
     {
+        TodayView = todayViewModel;
         ActivityRules = activityRulesViewModel;
         Today = todayCommitmentViewModel;
         Data = dataViewModel;
@@ -52,6 +54,8 @@ public partial class MainViewModel : ObservableObject
 
         _ = LoadAsync();
     }
+
+    public TodayViewModel TodayView { get; }
 
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
@@ -221,6 +225,7 @@ public partial class MainViewModel : ObservableObject
         ApplySettingsToFields(settings);
 
         await Today.LoadAsync();
+        await TodayView.LoadAsync();
         await Goals.LoadAsync();
         await ActivityRules.LoadAsync();
         await Data.LoadAsync();
@@ -234,6 +239,7 @@ public partial class MainViewModel : ObservableObject
         if (e.PropertyName == nameof(GoalsViewModel.StatusText) && !string.IsNullOrEmpty(Goals.StatusText))
         {
             StatusText = Goals.StatusText;
+            _ = TodayView.LoadAsync();
         }
     }
 

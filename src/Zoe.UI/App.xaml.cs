@@ -85,6 +85,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<MainViewModel>();
+                    services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<SettingsViewModel>();

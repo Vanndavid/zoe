@@ -42,5 +42,7 @@ public sealed class UserSettings
 
     public decimal MonthlyBudgetUsd { get; init; } = 15m;
 
+    public CoachTone CoachTone { get; init; } = CoachTone.Straight;
+
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

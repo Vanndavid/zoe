@@ -3,6 +3,7 @@ using Zoe.AI.Interfaces;
 using Zoe.AI.Prompts;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
+using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 
 namespace Zoe.AI.Services;
@@ -47,33 +48,42 @@ public sealed class CoachService : ICoachService
     private readonly IContextService _contextService;
     private readonly IRuleEngine _ruleEngine;
     private readonly IDecisionEngine _decisionEngine;
-    private readonly IStatisticsService _statisticsService;
+    private readonly IGoalRepository _goalRepository;
+    private readonly ICoachingContextBuilder _coachingContextBuilder;
+    private readonly ISpanService _spanService;
     private readonly IMemoryService _memoryService;
     private readonly ISettingsRepository _settingsRepository;
     private readonly ILlmClient _llmClient;
     private readonly IPrivacyFilter _privacyFilter;
+    private readonly TimeProvider _clock;
     private readonly ILogger<CoachService> _logger;
 
     public CoachService(
         IContextService contextService,
         IRuleEngine ruleEngine,
         IDecisionEngine decisionEngine,
-        IStatisticsService statisticsService,
+        IGoalRepository goalRepository,
+        ICoachingContextBuilder coachingContextBuilder,
+        ISpanService spanService,
         IMemoryService memoryService,
         ISettingsRepository settingsRepository,
         ILlmClient llmClient,
         ILogger<CoachService> logger,
-        IPrivacyFilter? privacyFilter = null)
+        IPrivacyFilter? privacyFilter = null,
+        TimeProvider? clock = null)
     {
         _contextService = contextService;
         _ruleEngine = ruleEngine;
         _decisionEngine = decisionEngine;
-        _statisticsService = statisticsService;
+        _goalRepository = goalRepository;
+        _coachingContextBuilder = coachingContextBuilder;
+        _spanService = spanService;
         _memoryService = memoryService;
         _settingsRepository = settingsRepository;
         _llmClient = llmClient;
         _logger = logger;
         _privacyFilter = privacyFilter ?? PrivacyFilter.CreateDefault();
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<Intervention?> EvaluateInterventionAsync(CancellationToken cancellationToken = default)
@@ -88,14 +98,26 @@ public sealed class CoachService : ICoachService
             return null;
         }
 
+        var now = _clock.GetUtcNow();
+        var today = LocalDay.Today(_clock);
+        var goals = await _goalRepository.GetAllAsync(cancellationToken);
+        var todayContext = await _coachingContextBuilder.ForDayAsync(today, cancellationToken);
+        var spans = await _spanService.GetSpansAsync(today, cancellationToken);
+        var latestSpan = spans.LastOrDefault();
+        var currentSpan = latestSpan is not null && latestSpan.End >= now ? latestSpan : null;
         var memories = await _memoryService.GetRelevantMemoriesAsync(cancellationToken: cancellationToken);
-        var response = await _llmClient.CompleteAsync(
-            new LlmRequest(
-                LlmJob.Nudge,
-                LlmEffort.Low,
-                PromptBuilder.BuildCoachingSystemPrompt(settings),
-                PromptBuilder.BuildInterventionPrompt(context, ruleResult, memories, _privacyFilter)),
-            cancellationToken);
+
+        var request = PromptBuilder.BuildNudgeRequest(
+            settings,
+            goals,
+            decision,
+            context,
+            currentSpan,
+            todayContext,
+            memories,
+            _privacyFilter);
+
+        var response = await _llmClient.CompleteAsync(request, cancellationToken);
 
         // Delivery (and recording it) is the caller's job — see IInterventionDeliveryService.
         var intervention = new Intervention
@@ -116,15 +138,11 @@ public sealed class CoachService : ICoachService
         CancellationToken cancellationToken = default)
     {
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
-        var summary = await _statisticsService.GetDailySummaryAsync(date, cancellationToken);
+        var goals = await _goalRepository.GetAllAsync(cancellationToken);
+        var coachingContext = await _coachingContextBuilder.ForDayAsync(date, cancellationToken);
 
-        var response = await _llmClient.CompleteAsync(
-            new LlmRequest(
-                LlmJob.DailyReflection,
-                LlmEffort.Medium,
-                PromptBuilder.BuildCoachingSystemPrompt(settings),
-                PromptBuilder.BuildDailyReflectionPrompt(summary, settings, _privacyFilter)),
-            cancellationToken);
+        var request = PromptBuilder.BuildDailyReflectionRequest(settings, goals, coachingContext);
+        var response = await _llmClient.CompleteAsync(request, cancellationToken);
 
         return response.Text;
     }
@@ -134,15 +152,11 @@ public sealed class CoachService : ICoachService
         CancellationToken cancellationToken = default)
     {
         var settings = await _settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
-        var summary = await _statisticsService.GetWeeklySummaryAsync(weekStart, cancellationToken);
+        var goals = await _goalRepository.GetAllAsync(cancellationToken);
+        var coachingContext = await _coachingContextBuilder.ForWeekAsync(weekStart, cancellationToken);
 
-        var response = await _llmClient.CompleteAsync(
-            new LlmRequest(
-                LlmJob.WeeklyReview,
-                LlmEffort.High,
-                PromptBuilder.BuildCoachingSystemPrompt(settings),
-                PromptBuilder.BuildWeeklyReviewPrompt(summary, settings)),
-            cancellationToken);
+        var request = PromptBuilder.BuildWeeklyReviewRequest(settings, goals, coachingContext);
+        var response = await _llmClient.CompleteAsync(request, cancellationToken);
 
         return response.Text;
     }

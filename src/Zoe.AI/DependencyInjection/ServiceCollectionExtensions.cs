@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Zoe.AI.Interfaces;
+using Zoe.AI.Prompts;
 using Zoe.AI.Services;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services.Secrets;
@@ -39,6 +40,7 @@ public static class ServiceCollectionExtensions
             provider.GetService<IEventBus>(),
             provider.GetService<INotificationService>(),
             provider.GetService<IServiceScopeFactory>()));
+        services.AddScoped<ICoachingContextBuilder, CoachingContextBuilder>();
         services.AddScoped<ICoachService, CoachService>();
         return services;
     }

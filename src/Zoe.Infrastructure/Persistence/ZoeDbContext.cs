@@ -128,6 +128,11 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(settings => settings.MonthlyBudgetUsd)
                 .HasDefaultValue(15m)
                 .ValueGeneratedNever();
+            entity.Property(settings => settings.CoachTone)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .HasDefaultValue(CoachTone.Straight)
+                .ValueGeneratedNever();
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

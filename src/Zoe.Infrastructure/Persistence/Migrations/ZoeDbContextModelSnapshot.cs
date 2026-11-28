@@ -479,6 +479,12 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("CoachTone")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Straight");
+
                     b.Property<DateOnly?>("CompactedThrough")
                         .HasColumnType("TEXT");
 

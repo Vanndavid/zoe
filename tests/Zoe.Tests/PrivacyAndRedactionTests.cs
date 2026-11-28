@@ -183,15 +183,26 @@ public class PrivacyFilterAndPromptTests : IAsyncLifetime
             })));
 
         var context = await contextService.GetCurrentContextAsync();
-        var prompt = PromptBuilder.BuildInterventionPrompt(
-            context,
-            new RuleEvaluationResult { DistractionScore = 50 },
+        var currentSpan = new ActivitySpan
+        {
+            LocalDate = new DateOnly(2026, 11, 27),
+            Start = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero),
+            End = new DateTimeOffset(2026, 11, 27, 10, 15, 0, TimeSpan.Zero),
+            Kind = SpanKind.Active,
+            Application = "1Password",
+            WindowTitle = "Corporate Vault - Production Secrets"
+        };
+        var request = PromptBuilder.BuildNudgeRequest(
+            new UserSettings(),
             [],
-            filter);
+            new Intervention { Action = InterventionAction.Warn, Evidence = context.Evidence },
+            context,
+            currentSpan,
+            privacyFilter: filter);
 
-        Assert.Contains("[private]", prompt);
-        Assert.DoesNotContain("1Password", prompt, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Production Secrets", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[private]", request.Prompt);
+        Assert.DoesNotContain("1Password", request.Prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Production Secrets", request.Prompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -212,39 +223,50 @@ public class PrivacyFilterAndPromptTests : IAsyncLifetime
             })));
 
         var context = await contextService.GetCurrentContextAsync();
-        var prompt = PromptBuilder.BuildInterventionPrompt(
-            context,
-            new RuleEvaluationResult { DistractionScore = 50 },
+        var currentSpan = new ActivitySpan
+        {
+            LocalDate = new DateOnly(2026, 11, 27),
+            Start = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero),
+            End = new DateTimeOffset(2026, 11, 27, 10, 15, 0, TimeSpan.Zero),
+            Kind = SpanKind.Active,
+            Application = "msedge",
+            WindowTitle = "Online Banking - InPrivate"
+        };
+        var request = PromptBuilder.BuildNudgeRequest(
+            new UserSettings(),
             [],
-            filter);
+            new Intervention { Action = InterventionAction.Warn, Evidence = context.Evidence },
+            context,
+            currentSpan,
+            privacyFilter: filter);
 
-        Assert.Contains("[private]", prompt);
-        Assert.DoesNotContain("Online Banking", prompt, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("InPrivate", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[private]", request.Prompt);
+        Assert.DoesNotContain("Online Banking", request.Prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("InPrivate", request.Prompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void BuildDailyReflectionPrompt_MasksExcludedApps()
+    public void BuildDailyReflectionRequest_MasksExcludedApps()
     {
         var filter = _serviceProvider.GetRequiredService<IPrivacyFilter>();
-        var summary = new DailySummary
-        {
-            Date = new DateOnly(2026, 11, 27),
-            FocusTime = TimeSpan.FromHours(2),
-            TotalIdleTime = TimeSpan.FromMinutes(15),
-            GoalAlignmentPercent = 80,
-            TopApplications =
+        var coachingContext = new CoachingContext(
+            From: new DateOnly(2026, 11, 27),
+            To: new DateOnly(2026, 11, 27),
+            Goals: [],
+            Categories: [new CategoryTotal(ActivityCategory.Work, TimeSpan.FromMinutes(90))],
+            TopActivities:
             [
-                new AppUsageSummary { Application = "Code", Duration = TimeSpan.FromMinutes(90) },
-                new AppUsageSummary { Application = "Bitwarden", Duration = TimeSpan.FromMinutes(10) }
-            ]
-        };
+                (filter.Describe("Code", null), TimeSpan.FromMinutes(90)),
+                (filter.Describe("Bitwarden", "Vault"), TimeSpan.FromMinutes(10))
+            ],
+            Commitments: [],
+            LifeProfile: string.Empty);
 
-        var prompt = PromptBuilder.BuildDailyReflectionPrompt(summary, new UserSettings(), filter);
+        var request = PromptBuilder.BuildDailyReflectionRequest(new UserSettings(), [], coachingContext);
 
-        Assert.Contains("Code (90m)", prompt);
-        Assert.Contains("[private] (10m)", prompt);
-        Assert.DoesNotContain("Bitwarden", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Code: 90m", request.Prompt);
+        Assert.Contains("[private]: 10m", request.Prompt);
+        Assert.DoesNotContain("Bitwarden", request.Prompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

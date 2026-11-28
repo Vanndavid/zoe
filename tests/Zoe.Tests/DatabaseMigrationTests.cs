@@ -71,6 +71,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_AddPrivacy", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddMonthlyBudget", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddSpanOverrides", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCoachTone", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -217,6 +218,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Null(storedSettings.QuietHoursStart);
         Assert.Null(storedSettings.QuietHoursEnd);
         Assert.Equal(15m, storedSettings.MonthlyBudgetUsd);
+        Assert.Equal(CoachTone.Straight, storedSettings.CoachTone);
 
         var storedMemory = Assert.Single(await db.Memories.AsNoTracking().ToListAsync());
         Assert.Equal(memoryId, storedMemory.Id);

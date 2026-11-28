@@ -461,6 +461,16 @@
                                        VerticalAlignment="Center" Opacity="0.65" Margin="12,4,0,4" TextWrapping="Wrap"/>
                         </Grid>
 
+                        <TextBlock Text="Coaching" FontWeight="Bold" Margin="0,12,0,4"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <TextBlock Text="Tone:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding CoachTones}"
+                                      SelectedItem="{Binding CoachTone}"
+                                      Width="120"/>
+                            <TextBlock Text="Gentle (warm), Straight (clear and matter-of-fact), Blunt (direct, no cushion)"
+                                       VerticalAlignment="Center" Opacity="0.65" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+
                         <TextBlock Text="Life Profile (tell Zoe how you live and what you want)" Margin="0,12,0,4"/>
                         <TextBox Text="{Binding LifeProfile, UpdateSourceTrigger=PropertyChanged}"
                                  AcceptsReturn="True" Height="100" TextWrapping="Wrap"/>

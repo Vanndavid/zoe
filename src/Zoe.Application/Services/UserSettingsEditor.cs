@@ -43,6 +43,8 @@ public sealed record SettingsEdits
 
     public decimal? MonthlyBudgetUsd { get; init; }
 
+    public CoachTone? CoachTone { get; init; }
+
     public DateTimeOffset? UpdatedAt { get; init; }
 }
 
@@ -57,7 +59,8 @@ public sealed record SettingsFormInput(
     string QuietHoursStart,
     string QuietHoursEnd,
     string RawEventRetentionDays = "",
-    string MonthlyBudgetUsd = "");
+    string MonthlyBudgetUsd = "",
+    CoachTone? CoachTone = null);
 
 public static class UserSettingsEditor
 {
@@ -154,6 +157,15 @@ public static class UserSettingsEditor
                 $"Monthly budget must be between {MinMonthlyBudgetUsd} and {MaxMonthlyBudgetUsd} USD.");
         }
 
+        var coachTone = edits.CoachTone ?? current.CoachTone;
+        if (!Enum.IsDefined(coachTone))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                coachTone,
+                "Coach tone must be a defined CoachTone value.");
+        }
+
         var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
 
         return new UserSettings
@@ -176,6 +188,7 @@ public static class UserSettingsEditor
             CompactedThrough = edits.CompactedThrough ?? current.CompactedThrough,
             LastVacuumAt = edits.LastVacuumAt ?? current.LastVacuumAt,
             MonthlyBudgetUsd = monthlyBudget,
+            CoachTone = coachTone,
             UpdatedAt = updatedAt
         };
     }
@@ -317,7 +330,8 @@ public static class UserSettingsEditor
             QuietHoursEnd = quietEnd,
             ClearQuietHours = clearQuietHours,
             RawEventRetentionDays = retention,
-            MonthlyBudgetUsd = monthlyBudget
+            MonthlyBudgetUsd = monthlyBudget,
+            CoachTone = input.CoachTone
         };
 
         return true;

@@ -28,6 +28,7 @@ public class UserSettingsEditorTests
         CompactedThrough = new DateOnly(2026, 1, 31),
         LastVacuumAt = new DateTimeOffset(2026, 4, 1, 3, 0, 0, TimeSpan.Zero),
         MonthlyBudgetUsd = 25m,
+        CoachTone = CoachTone.Blunt,
         UpdatedAt = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)
     };
 
@@ -65,6 +66,7 @@ public class UserSettingsEditorTests
             (nameof(UserSettings.CompactedThrough), new SettingsEdits { CompactedThrough = new DateOnly(2026, 2, 28) }, new DateOnly(2026, 2, 28)),
             (nameof(UserSettings.LastVacuumAt), new SettingsEdits { LastVacuumAt = new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero)),
             (nameof(UserSettings.MonthlyBudgetUsd), new SettingsEdits { MonthlyBudgetUsd = 40m }, 40m),
+            (nameof(UserSettings.CoachTone), new SettingsEdits { CoachTone = CoachTone.Gentle }, CoachTone.Gentle),
             (nameof(UserSettings.UpdatedAt), new SettingsEdits { UpdatedAt = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero))
         };
 
@@ -358,6 +360,19 @@ public class UserSettingsEditorTests
         Assert.False(ok);
         Assert.Null(edits);
         Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void NewSettings_DefaultCoachToneIsStraight()
+    {
+        Assert.Equal(CoachTone.Straight, new UserSettings().CoachTone);
+    }
+
+    [Fact]
+    public void Apply_InvalidCoachTone_ThrowsArgumentOutOfRangeException()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserSettingsEditor.Apply(new UserSettings(), new SettingsEdits { CoachTone = (CoachTone)999 }));
     }
 
     private static void AssertAllPropertiesMatchExcept(

@@ -77,6 +77,13 @@ public partial class MainViewModel : ObservableObject
 
     public DataViewModel Data { get; }
 
+    public IReadOnlyList<CoachTone> CoachTones { get; } =
+    [
+        CoachTone.Gentle,
+        CoachTone.Straight,
+        CoachTone.Blunt
+    ];
+
     [ObservableProperty]
     private int _selectedTabIndex;
 
@@ -94,6 +101,9 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private string _lifeProfile = string.Empty;
+
+    [ObservableProperty]
+    private CoachTone _coachTone = CoachTone.Straight;
 
     [ObservableProperty]
     private bool _checkInsEnabled = true;
@@ -190,7 +200,8 @@ public partial class MainViewModel : ObservableObject
             QuietHoursStartText,
             QuietHoursEndText,
             RawEventRetentionDaysText,
-            MonthlyBudgetUsdText);
+            MonthlyBudgetUsdText,
+            CoachTone);
 
         if (!UserSettingsEditor.TryBuildEdits(input, out var baseEdits, out var error) || baseEdits is null)
         {
@@ -204,7 +215,8 @@ public partial class MainViewModel : ObservableObject
             CheckInsEnabled = CheckInsEnabled,
             MorningCheckInTime = morningTime,
             EveningCheckInTime = eveningTime,
-            CheckInDays = BuildCheckInDays()
+            CheckInDays = BuildCheckInDays(),
+            CoachTone = CoachTone
         };
 
         SettingsValidationError = string.Empty;
@@ -285,6 +297,7 @@ public partial class MainViewModel : ObservableObject
         MonitoringEnabled = settings.MonitoringEnabled;
         AutoStart = settings.AutoStartWithWindows;
         LifeProfile = settings.LifeProfile;
+        CoachTone = settings.CoachTone;
         CheckInsEnabled = settings.CheckInsEnabled;
         MorningCheckInTime = settings.MorningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         EveningCheckInTime = settings.EveningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);

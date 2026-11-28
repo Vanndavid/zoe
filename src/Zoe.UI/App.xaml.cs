@@ -86,6 +86,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TodayViewModel>();
+                    services.AddSingleton<CheckInsViewModel>();
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<SettingsViewModel>();
@@ -290,6 +291,10 @@ public partial class App : System.Windows.Application
             _mainWindow = new MainWindow { DataContext = mainViewModel };
             _mainWindow.Closing += OnMainWindowClosing;
             MainWindow = _mainWindow;
+        }
+        else if (_mainWindow.DataContext is MainViewModel existingMain && existingMain.CheckIns.IsActive)
+        {
+            _ = existingMain.CheckIns.LoadAsync();
         }
 
         if (!_mainWindow.IsVisible)

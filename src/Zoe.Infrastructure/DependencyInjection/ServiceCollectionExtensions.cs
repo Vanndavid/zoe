@@ -74,6 +74,8 @@ public static class ServiceCollectionExtensions
 
         // Daily check-in (Stage 1b). The scheduler and reminder loops are added by AddZoeCheckIns.
         services.TryAddScoped<ICheckInDayService, CheckInDayService>();
+        services.TryAddScoped<ICheckInStatsService, CheckInStatsService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventHandler, TrayStreakEventHandler>());
         services.AddScoped<ICheckInHandler, MorningCheckInHandler>();
         services.AddScoped<ICheckInHandler, EveningCheckInHandler>();
         services.AddScoped<IPromptResponseHandler, MorningCheckInResponseHandler>();
@@ -141,10 +143,14 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddZoeCheckIns(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ITrayStatus, NullTrayStatus>();
         services.TryAddScoped<ICheckInDayService, CheckInDayService>();
+        services.TryAddScoped<ICheckInStatsService, CheckInStatsService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventHandler, TrayStreakEventHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, OneLineResponseHandler>());
         services.AddHostedService<CheckInSchedulerService>();
         services.AddHostedService<CheckInReminderService>();
+        services.AddHostedService<TrayStreakStartupService>();
         return services;
     }
 

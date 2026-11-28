@@ -23,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(
         MonitoringController monitoringController,
         TodayViewModel todayViewModel,
+        CheckInsViewModel checkInsViewModel,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel,
@@ -31,8 +32,10 @@ public partial class MainViewModel : ObservableObject
         DataViewModel dataViewModel)
     {
         TodayView = todayViewModel;
+        CheckIns = checkInsViewModel;
         ActivityRules = activityRulesViewModel;
         Today = todayCommitmentViewModel;
+        CheckIns.OutcomeChanged += () => _ = Today.LoadAsync();
         Data = dataViewModel;
         Data.DataReplaced += () => _ = LoadAsync();
         _monitoringController = monitoringController;
@@ -56,6 +59,8 @@ public partial class MainViewModel : ObservableObject
     }
 
     public TodayViewModel TodayView { get; }
+
+    public CheckInsViewModel CheckIns { get; }
 
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
@@ -226,6 +231,7 @@ public partial class MainViewModel : ObservableObject
 
         await Today.LoadAsync();
         await TodayView.LoadAsync();
+        await CheckIns.LoadAsync();
         await Goals.LoadAsync();
         await ActivityRules.LoadAsync();
         await Data.LoadAsync();

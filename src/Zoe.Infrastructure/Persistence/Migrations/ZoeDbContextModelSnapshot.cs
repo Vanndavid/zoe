@@ -256,7 +256,24 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
+                    b.Property<double>("Confidence")
+                        .HasColumnType("REAL")
+                        .HasDefaultValue(0.5);
+
                     b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<bool>("IsUserEdited")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<long>("LastConfirmedAt")
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("LastReferencedAt")
@@ -265,10 +282,7 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReferenceCount")
                         .HasColumnType("INTEGER");
 
-                    b.Property<double>("RelevanceScore")
-                        .HasColumnType("REAL");
-
-                    b.Property<string>("Summary")
+                    b.Property<string>("Statement")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -277,9 +291,29 @@ namespace Zoe.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Category");
 
-                    b.HasIndex("RelevanceScore");
-
                     b.ToTable("Memories", (string)null);
+                });
+
+            modelBuilder.Entity("Zoe.Domain.Entities.MemoryTombstone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StatementHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StatementHash")
+                        .IsUnique();
+
+                    b.ToTable("MemoryTombstones", (string)null);
                 });
 
             modelBuilder.Entity("Zoe.Domain.Entities.OutboundLogEntry", b =>

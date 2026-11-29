@@ -45,6 +45,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMorningCheckInSummaryService, MorningCheckInSummaryService>();
         services.AddScoped<ICommitmentCheckService, CommitmentCheckService>();
         services.AddScoped<IEveningReflectionService, EveningReflectionService>();
+        services.AddScoped<IMemoryDistillationService, MemoryDistillationService>();
         return services;
     }
 }

@@ -28,5 +28,6 @@ public enum EventType
     BudgetReached,
     ClassificationCorrected,
     NudgeFeedback,
-    NudgeSnoozed
+    NudgeSnoozed,
+    MemoryDistilled
 }

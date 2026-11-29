@@ -30,7 +30,7 @@ public sealed class RuleBasedLlmClient : ILlmClient
             LlmJob.PeriodReview =>
                 "Over this period your strongest output came from uninterrupted focus blocks. Keep reducing context switching around your main priority.",
             LlmJob.MemoryDistill =>
-                "Consistent morning focus blocks correlate with higher goal alignment; afternoon browser drift remains the primary distraction pattern.",
+                """{"upserts":[],"retire":[]}""",
             LlmJob.Chat =>
                 "Claude is currently offline, so I'm using fallback responses. Configure an API key in Settings to chat with Zoe live.",
             LlmJob.ConnectionTest =>
@@ -123,6 +123,13 @@ public sealed class CoachService : ICoachService
             memories,
             _privacyFilter,
             commitment);
+
+        if (memories.Count > 0)
+        {
+            await _memoryService.RecordReferencedAsync(
+                memories.Select(memory => memory.Id),
+                cancellationToken);
+        }
 
         var response = await _llmClient.CompleteAsync(request, cancellationToken);
         var message = (response.IsFallback || string.IsNullOrWhiteSpace(response.Text)) && commitment is not null

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Zoe.Application.Services;
 using Zoe.Domain.Entities;
@@ -22,6 +23,8 @@ public sealed class ZoeDbContext : DbContext
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
 
     public DbSet<Memory> Memories => Set<Memory>();
+
+    public DbSet<MemoryTombstone> MemoryTombstones => Set<MemoryTombstone>();
 
     public DbSet<Reflection> Reflections => Set<Reflection>();
 
@@ -68,6 +71,15 @@ public sealed class ZoeDbContext : DbContext
         var nullableTimeOnlyConverter = new ValueConverter<TimeOnly?, long?>(
             time => time.HasValue ? time.Value.Ticks : null,
             ticks => ticks.HasValue ? TimeOnly.FromTimeSpan(TimeSpan.FromTicks(ticks.Value)) : null);
+
+        var stringListConverter = new ValueConverter<IReadOnlyList<string>, string>(
+            list => JsonSerializer.Serialize(list ?? Array.Empty<string>(), (JsonSerializerOptions?)null),
+            json => DeserializeStringList(json));
+
+        var stringListComparer = new ValueComparer<IReadOnlyList<string>>(
+            (left, right) => left != null && right != null && left.SequenceEqual(right, StringComparer.Ordinal),
+            list => list.Aggregate(0, (hash, item) => HashCode.Combine(hash, StringComparer.Ordinal.GetHashCode(item))),
+            list => list.ToArray());
         modelBuilder.Entity<ActivityEventRecord>(entity =>
         {
             entity.ToTable("ActivityEvents");
@@ -143,11 +155,30 @@ public sealed class ZoeDbContext : DbContext
             entity.ToTable("Memories");
             entity.HasKey(memory => memory.Id);
             entity.Property(memory => memory.Category).HasMaxLength(128).IsRequired();
-            entity.Property(memory => memory.Summary).HasMaxLength(2000).IsRequired();
+            entity.Property(memory => memory.Statement).HasMaxLength(2000).IsRequired();
+            entity.Property(memory => memory.Evidence)
+                .HasConversion(stringListConverter, stringListComparer)
+                .HasDefaultValueSql("'[]'")
+                .IsRequired();
+            entity.Property(memory => memory.Confidence)
+                .HasDefaultValue(0.5)
+                .ValueGeneratedNever();
             entity.Property(memory => memory.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.Property(memory => memory.LastConfirmedAt).HasConversion(dateTimeOffsetConverter);
             entity.Property(memory => memory.LastReferencedAt).HasConversion(nullableDateTimeOffsetConverter);
+            entity.Property(memory => memory.IsUserEdited)
+                .HasDefaultValue(false)
+                .ValueGeneratedNever();
             entity.HasIndex(memory => memory.Category);
-            entity.HasIndex(memory => memory.RelevanceScore);
+        });
+
+        modelBuilder.Entity<MemoryTombstone>(entity =>
+        {
+            entity.ToTable("MemoryTombstones");
+            entity.HasKey(tombstone => tombstone.Id);
+            entity.Property(tombstone => tombstone.StatementHash).HasMaxLength(64).IsRequired();
+            entity.Property(tombstone => tombstone.DeletedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(tombstone => tombstone.StatementHash).IsUnique();
         });
 
         modelBuilder.Entity<Reflection>(entity =>
@@ -250,6 +281,23 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(item => item.IfThen).HasMaxLength(1000);
             entity.Property(item => item.CreatedAt).HasConversion(dateTimeOffsetConverter);
         });
+    }
+
+    private static IReadOnlyList<string> DeserializeStringList(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(json, (JsonSerializerOptions?)null) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 }
 

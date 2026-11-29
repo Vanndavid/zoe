@@ -174,6 +174,16 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the weekly memory distillation loop. Intended for the WPF app only.
+    /// </summary>
+    public static IServiceCollection AddZoeMemoryDistillation(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHostedService<MemoryDistillationLoopService>();
+        return services;
+    }
+
     public static IServiceCollection AddZoeLogging(this IServiceCollection services)
     {
         var logFilePath = Path.Combine(ZoePaths.LogsDirectory, "zoe-.log");

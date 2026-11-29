@@ -26,7 +26,23 @@ public interface IMemoryService
 {
     Task<IReadOnlyList<Memory>> GetRelevantMemoriesAsync(int limit = 10, CancellationToken cancellationToken = default);
 
-    Task ExtractMemoriesFromHistoryAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Memory>> GetAllMemoriesAsync(CancellationToken cancellationToken = default);
+
+    Task<Memory> EditMemoryAsync(
+        Guid id,
+        string statement,
+        string category,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteMemoryAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task RecordReferencedAsync(
+        IEnumerable<Guid> memoryIds,
+        CancellationToken cancellationToken = default);
+
+    Task<MemoryDistillationApplyResult> ApplyDistillationAsync(
+        MemoryDistillationResult result,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ICoachService

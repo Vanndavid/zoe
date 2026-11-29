@@ -715,6 +715,106 @@
                     </ListView>
                 </Grid>
             </TabItem>
+            <TabItem Header="Memories" DataContext="{Binding Memories}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right"
+                                Content="Refresh"
+                                Command="{Binding RefreshCommand}"
+                                Padding="12,4"/>
+                        <TextBlock Text="Distilled weekly from reflections, commitments, and activity. Edited memories keep your wording; deleted ones won't be re-created."
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   Margin="0,0,12,0"/>
+                    </DockPanel>
+
+                    <ListView Grid.Row="1"
+                              ItemsSource="{Binding Items}"
+                              SelectedItem="{Binding SelectedMemory}"
+                              SelectionMode="Single"
+                              Margin="0,0,0,10">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Statement" DisplayMemberBinding="{Binding Statement}" Width="330"/>
+                                <GridViewColumn Header="Category" DisplayMemberBinding="{Binding Category}" Width="95"/>
+                                <GridViewColumn Header="Confidence" DisplayMemberBinding="{Binding ConfidenceText}" Width="80"/>
+                                <GridViewColumn Header="Relevance" DisplayMemberBinding="{Binding EffectiveRelevanceText}" Width="80"/>
+                                <GridViewColumn Header="Source" DisplayMemberBinding="{Binding SourceLabel}" Width="75"/>
+                                <GridViewColumn Header="Evidence" DisplayMemberBinding="{Binding EvidenceSummary}" Width="210"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <Border Grid.Row="2"
+                            BorderBrush="#DDDDDD"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="Selected memory" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="85"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Statement:" VerticalAlignment="Top" Margin="0,4,8,4"/>
+                                <TextBox Grid.Row="0" Grid.Column="1"
+                                         Text="{Binding EditStatement, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="48"
+                                         Padding="6,4"
+                                         Margin="0,0,0,6"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Category:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                <TextBox Grid.Row="1" Grid.Column="1"
+                                         Text="{Binding EditCategory, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="200"
+                                         HorizontalAlignment="Left"
+                                         Padding="6,4"
+                                         Margin="0,0,0,6"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Evidence:" VerticalAlignment="Top" Margin="0,2,8,0"/>
+                                <ItemsControl Grid.Row="2" Grid.Column="1"
+                                              ItemsSource="{Binding SelectedMemory.Evidence}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" Margin="0,1"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Button Content="Save edit"
+                                        Command="{Binding SaveEditCommand}"
+                                        Padding="14,4"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Delete"
+                                        Command="{Binding DeleteMemoryCommand}"
+                                        Padding="14,4"
+                                        Margin="0,0,12,0"/>
+                                <TextBlock Text="{Binding StatusText}"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
             <TabItem Header="Settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="8">

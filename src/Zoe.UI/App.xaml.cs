@@ -69,6 +69,7 @@ public partial class App : System.Windows.Application
                     services.AddZoeBackups();
                     services.AddZoeDataCompaction();
                     services.AddZoeCheckIns();
+                    services.AddZoeMemoryDistillation();
                     services.AddZoeAi();
                     services.AddZoeWindowsSecrets();
                     services.AddZoeWindowsMonitoring();
@@ -95,6 +96,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<JournalViewModel>();
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
+                    services.AddSingleton<MemoriesViewModel>();
                     services.AddSingleton<SettingsViewModel>();
                     services.AddSingleton<ActivityRulesViewModel>();
                     services.AddSingleton<TodayCommitmentViewModel>();

@@ -27,6 +27,7 @@ public partial class MainViewModel : ObservableObject
         JournalViewModel journalViewModel,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
+        MemoriesViewModel memoriesViewModel,
         SettingsViewModel settingsViewModel,
         ActivityRulesViewModel activityRulesViewModel,
         TodayCommitmentViewModel todayCommitmentViewModel,
@@ -63,6 +64,8 @@ public partial class MainViewModel : ObservableObject
         TimelineItems = _timelineViewModel.Items;
         Goals = goalsViewModel;
         Goals.PropertyChanged += OnGoalsPropertyChanged;
+        Memories = memoriesViewModel;
+        Memories.PropertyChanged += OnMemoriesPropertyChanged;
 
         ApplySettingsToFields(new UserSettings());
 
@@ -85,6 +88,8 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
     public GoalsViewModel Goals { get; }
+
+    public MemoriesViewModel Memories { get; }
 
     public SettingsViewModel Settings => _settingsViewModel;
 
@@ -269,6 +274,7 @@ public partial class MainViewModel : ObservableObject
         await CheckIns.LoadAsync();
         await Journal.LoadAsync();
         await Goals.LoadAsync();
+        await Memories.LoadAsync();
         await ActivityRules.LoadAsync();
         await Data.LoadAsync();
 
@@ -283,6 +289,14 @@ public partial class MainViewModel : ObservableObject
             StatusText = Goals.StatusText;
             _ = Today.LoadAsync();
             _ = TodayView.LoadAsync();
+        }
+    }
+
+    private void OnMemoriesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MemoriesViewModel.StatusText) && !string.IsNullOrEmpty(Memories.StatusText))
+        {
+            StatusText = Memories.StatusText;
         }
     }
 

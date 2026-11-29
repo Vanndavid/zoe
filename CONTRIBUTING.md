@@ -152,7 +152,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `ClassificationCorrected` | `ClassificationCorrectionService` (*now*) | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
 | `BudgetReached` | `RedactingLlmClient` (*now*) | `month` |
 | `GoalStruggleDismissed` | #30 | `goalId` |
-| `MemoryDistilled` | #33 | `weekStart` |
+| `MemoryDistilled` | `MemoryDistillationLoopService` (*now*) | `weekStart` |
 | `NudgeFeedback` | `NudgeResponseHandler` (*now*) | `interventionId`, `buttonId` |
 | `NudgeSnoozed` | `NudgeResponseHandler` (*now*) | `until` |
 

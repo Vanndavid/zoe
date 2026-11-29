@@ -109,39 +109,49 @@ public class PersonalStatePersistenceTests : IAsyncLifetime
     [Fact]
     public async Task Memories_SurviveAcrossNewServiceProvider()
     {
+        var now = new DateTimeOffset(2026, 6, 15, 18, 0, 0, TimeSpan.Zero);
+        var memoryId = Guid.NewGuid();
+        var tombstoneHash = MemoryStatementNormalizer.ComputeHash("Do not re-create this memory");
+
         using (var scope = _serviceProvider.CreateScope())
         {
-            var eventStore = scope.ServiceProvider.GetRequiredService<IEventStore>();
-            var memoryService = scope.ServiceProvider.GetRequiredService<IMemoryService>();
-            var baseTime = DateTimeOffset.UtcNow;
-
-            for (var i = 0; i < 5; i++)
+            var memoryRepository = scope.ServiceProvider.GetRequiredService<IMemoryRepository>();
+            await memoryRepository.AddAsync(new Memory
             {
-                await eventStore.AppendAsync(ActivityEvent.Create(
-                    EventType.WindowChanged,
-                    "WindowMonitor",
-                    EventPayload.FromDictionary(new Dictionary<string, string>
-                    {
-                        ["application"] = "chrome",
-                        ["windowTitle"] = "Reddit"
-                    }),
-                    timestamp: baseTime.AddMinutes(i)));
-            }
-
-            await memoryService.ExtractMemoriesFromHistoryAsync();
+                Id = memoryId,
+                Category = "pattern",
+                Statement = "Deep work happens best before noon",
+                Evidence = ["reflection:abc", "stat:4h morning focus"],
+                Confidence = 0.85,
+                CreatedAt = now,
+                LastConfirmedAt = now,
+                IsUserEdited = true
+            });
+            await memoryRepository.AddTombstoneAsync(new MemoryTombstone
+            {
+                StatementHash = tombstoneHash,
+                DeletedAt = now
+            });
         }
 
         await _serviceProvider.DisposeAsync();
         _serviceProvider = BuildProvider();
 
         using var reloadScope = _serviceProvider.CreateScope();
-        var memories = await reloadScope.ServiceProvider
-            .GetRequiredService<IMemoryService>()
-            .GetRelevantMemoriesAsync();
+        var reloadedRepository = reloadScope.ServiceProvider.GetRequiredService<IMemoryRepository>();
+        var memories = await reloadedRepository.GetAllAsync();
+        var tombstones = await reloadedRepository.GetTombstoneHashesAsync();
 
-        Assert.Contains(memories, memory => memory.Category == "DistractionPattern");
-        // Reddit in a browser matches a seeded title rule, so the site is named rather than the browser.
-        Assert.Contains(memories, memory => memory.Summary.Contains("reddit", StringComparison.OrdinalIgnoreCase));
+        var reloaded = Assert.Single(memories);
+        Assert.Equal(memoryId, reloaded.Id);
+        Assert.Equal("pattern", reloaded.Category);
+        Assert.Equal("Deep work happens best before noon", reloaded.Statement);
+        Assert.Equal(["reflection:abc", "stat:4h morning focus"], reloaded.Evidence);
+        Assert.Equal(0.85, reloaded.Confidence, precision: 4);
+        Assert.Equal(now, reloaded.CreatedAt);
+        Assert.Equal(now, reloaded.LastConfirmedAt);
+        Assert.True(reloaded.IsUserEdited);
+        Assert.Contains(tombstoneHash, tombstones);
     }
 
     [Fact]

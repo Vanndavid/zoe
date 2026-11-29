@@ -73,6 +73,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_AddSpanOverrides", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCoachTone", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCommitmentSuggestions", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_MemoryV2", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -83,6 +84,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains("PrivacyRules", migratedTables);
         Assert.Contains("OutboundLog", migratedTables);
         Assert.Contains("SpanOverrides", migratedTables);
+        Assert.Contains("MemoryTombstones", migratedTables);
 
         var migratedIndexes = await GetSqliteObjectsAsync(migratedPath, "index");
         Assert.Contains("IX_Reflections_LocalDate", migratedIndexes);
@@ -93,6 +95,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains("IX_OutboundLog_At", migratedIndexes);
         Assert.Contains("IX_PrivacyRules_Kind_Pattern", migratedIndexes);
         Assert.Contains("IX_SpanOverrides_SpanStart", migratedIndexes);
+        Assert.Contains("IX_MemoryTombstones_StatementHash", migratedIndexes);
         Assert.Equal(7, await db.PrivacyRules.AsNoTracking().CountAsync());
     }
 
@@ -123,23 +126,28 @@ public class DatabaseMigrationTests : IDisposable
                 Timestamp = timestamp
             }));
 
-            seedContext.Memories.Add(new Memory
-            {
-                Id = memoryId,
-                Category = "FocusPattern",
-                Summary = "Works best in the morning",
-                RelevanceScore = 0.85,
-                CreatedAt = timestamp,
-                ReferenceCount = 2
-            });
-
             await seedContext.SaveChangesAsync();
         }
 
-        // Seed legacy Goals and UserSettings rows directly because the pre-migration schema predates ExtendGoals, AddCheckInSettings and AddNudgeAndQuietHoursSettings.
+        // Seed legacy Goals, UserSettings, and Memories rows directly because the pre-migration schema predates ExtendGoals, AddCheckInSettings, AddNudgeAndQuietHoursSettings, and MemoryV2.
         await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
         {
             await connection.OpenAsync();
+            await using (var memoryCmd = connection.CreateCommand())
+            {
+                memoryCmd.CommandText =
+                    """
+                    INSERT INTO "Memories" ("Id", "Category", "Summary", "RelevanceScore", "CreatedAt", "LastReferencedAt", "ReferenceCount")
+                    VALUES ($id, $category, $summary, $relevance, $createdAt, NULL, 2);
+                    """;
+                memoryCmd.Parameters.AddWithValue("$id", memoryId.ToString().ToUpperInvariant());
+                memoryCmd.Parameters.AddWithValue("$category", "FocusPattern");
+                memoryCmd.Parameters.AddWithValue("$summary", "Works best in the morning");
+                memoryCmd.Parameters.AddWithValue("$relevance", 0.85);
+                memoryCmd.Parameters.AddWithValue("$createdAt", timestamp.UtcTicks);
+                await memoryCmd.ExecuteNonQueryAsync();
+            }
+
             await using (var goalCmd = connection.CreateCommand())
             {
                 goalCmd.CommandText =
@@ -225,6 +233,12 @@ public class DatabaseMigrationTests : IDisposable
         var storedMemory = Assert.Single(await db.Memories.AsNoTracking().ToListAsync());
         Assert.Equal(memoryId, storedMemory.Id);
         Assert.Equal("FocusPattern", storedMemory.Category);
+        Assert.Equal("Works best in the morning", storedMemory.Statement);
+        Assert.Equal(0.85, storedMemory.Confidence, precision: 4);
+        Assert.Equal(timestamp, storedMemory.LastConfirmedAt);
+        Assert.Empty(storedMemory.Evidence);
+        Assert.False(storedMemory.IsUserEdited);
+        Assert.Equal(2, storedMemory.ReferenceCount);
     }
 
     [Fact]
@@ -290,7 +304,14 @@ public class DatabaseMigrationTests : IDisposable
 
         db.Goals.Add(new Goal { Name = "Adopted goal", Description = "Created after adoption" });
         db.UserSettings.Add(new UserSettings { LifeProfile = "Adopted profile" });
-        db.Memories.Add(new Memory { Category = "Habit", Summary = "Adopted memory" });
+        db.Memories.Add(new Memory
+        {
+            Category = "habit",
+            Statement = "Adopted memory",
+            Confidence = 0.75,
+            CreatedAt = timestamp,
+            LastConfirmedAt = timestamp
+        });
         db.Reflections.Add(new Reflection
         {
             LocalDate = new DateOnly(2026, 3, 10),

@@ -6,13 +6,19 @@ public sealed class Memory
 
     public string Category { get; init; } = string.Empty;
 
-    public string Summary { get; init; } = string.Empty;
+    public string Statement { get; init; } = string.Empty;
 
-    public double RelevanceScore { get; init; }
+    public IReadOnlyList<string> Evidence { get; init; } = [];
 
-    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public double Confidence { get; init; } = 0.5;
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset LastConfirmedAt { get; init; }
 
     public DateTimeOffset? LastReferencedAt { get; init; }
 
     public int ReferenceCount { get; init; }
+
+    public bool IsUserEdited { get; init; }
 }

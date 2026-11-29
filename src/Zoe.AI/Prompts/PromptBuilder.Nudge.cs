@@ -113,7 +113,7 @@ public static partial class PromptBuilder
             AppendLine(builder, "Relevant memories:");
             foreach (var memory in memories)
             {
-                AppendLine(builder, $"- [{memory.Category}] {NormalizeSingleLine(memory.Summary)}");
+                AppendLine(builder, $"- [{memory.Category}] {NormalizeSingleLine(memory.Statement)}");
             }
         }
 

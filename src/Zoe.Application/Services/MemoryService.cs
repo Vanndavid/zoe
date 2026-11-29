@@ -1,32 +1,23 @@
 using Zoe.Application.Interfaces;
-using Zoe.Application.Services.ActivityRules;
-using Zoe.Application.Time;
 using Zoe.Domain.Entities;
-using Zoe.Domain.Enums;
 
 namespace Zoe.Application.Services;
 
 public sealed class MemoryService : IMemoryService
 {
-    private const int RecurringSiteThreshold = 3;
+    public const string DefaultCategory = "pattern";
 
-    private readonly ISpanService _spanService;
+    private const int MaxStatementLength = 2000;
+    private const int MaxCategoryLength = 128;
+
     private readonly IMemoryRepository _memoryRepository;
-    private readonly IActivityClassifier _classifier;
-    private readonly IClassificationRuleRepository _ruleRepository;
     private readonly TimeProvider _clock;
 
     public MemoryService(
-        ISpanService spanService,
         IMemoryRepository memoryRepository,
-        IActivityClassifier classifier,
-        IClassificationRuleRepository ruleRepository,
         TimeProvider? clock = null)
     {
-        _spanService = spanService;
-        _memoryRepository = memoryRepository;
-        _classifier = classifier;
-        _ruleRepository = ruleRepository;
+        _memoryRepository = memoryRepository ?? throw new ArgumentNullException(nameof(memoryRepository));
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -35,167 +26,279 @@ public sealed class MemoryService : IMemoryService
         CancellationToken cancellationToken = default) =>
         _memoryRepository.GetRelevantAsync(limit, cancellationToken);
 
-    public async Task ExtractMemoriesFromHistoryAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Memory>> GetAllMemoriesAsync(CancellationToken cancellationToken = default)
     {
-        var today = LocalDay.Today(_clock);
-        var spans = await _spanService.GetSpansAsync(today.AddDays(-6), today, cancellationToken);
-
-        var distractions = await DescribeDistractionsAsync(spans, cancellationToken);
-
-        await ExtractProductiveHoursAsync(spans, cancellationToken);
-        await ExtractDistractionPatternsAsync(distractions, cancellationToken);
-        await ExtractRecurringExcusesAsync(distractions, cancellationToken);
+        var now = _clock.GetUtcNow();
+        var memories = await _memoryRepository.GetAllAsync(cancellationToken);
+        return memories
+            .OrderByDescending(memory => MemoryRelevance.EffectiveRelevance(memory, now))
+            .ThenByDescending(memory => memory.LastConfirmedAt)
+            .ThenByDescending(memory => memory.CreatedAt)
+            .ThenBy(memory => memory.Id)
+            .ToList();
     }
 
-    // Each Distraction span with what pulled the user away: the site when a title rule matched it
-    // (for example "youtube" in a browser), otherwise the app.
-    private async Task<IReadOnlyList<DistractionSpan>> DescribeDistractionsAsync(
-        IReadOnlyList<ActivitySpan> spans,
-        CancellationToken cancellationToken)
+    public async Task<Memory> EditMemoryAsync(
+        Guid id,
+        string statement,
+        string category,
+        CancellationToken cancellationToken = default)
     {
-        var distractionSpans = spans
-            .Where(span => span.Kind == SpanKind.Active &&
-                           span.Application is not null &&
-                           ActivityCategories.Of(span) == ActivityCategory.Distraction)
-            .ToList();
-
-        if (distractionSpans.Count == 0)
+        var trimmedStatement = TrimAndBound(statement, MaxStatementLength);
+        if (string.IsNullOrEmpty(trimmedStatement))
         {
-            return [];
+            throw new ArgumentException("Memory statement cannot be empty.", nameof(statement));
         }
 
-        var rulesById = (await _ruleRepository.GetAllAsync(cancellationToken)).ToDictionary(rule => rule.Id);
+        var existing = await _memoryRepository.GetByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException($"Memory {id} was not found.");
 
-        return distractionSpans
-            .Select(span =>
-            {
-                var ruleId = _classifier.Classify(span.Application!, span.WindowTitle).RuleId;
-                var site = ruleId is { } id &&
-                           rulesById.TryGetValue(id, out var rule) &&
-                           !string.IsNullOrWhiteSpace(rule.TitlePattern) &&
-                           !rule.TitlePattern.StartsWith(ActivityClassifier.RegexPrefix, StringComparison.OrdinalIgnoreCase)
-                    ? rule.TitlePattern.Trim()
-                    : null;
+        var trimmedCategory = TrimAndBound(category, MaxCategoryLength);
+        var effectiveCategory = string.IsNullOrEmpty(trimmedCategory)
+            ? (string.IsNullOrWhiteSpace(existing.Category) ? DefaultCategory : existing.Category)
+            : trimmedCategory;
 
-                return new DistractionSpan(span, site ?? span.Application!, IsSite: site is not null);
-            })
-            .ToList();
+        var now = _clock.GetUtcNow();
+        var updated = new Memory
+        {
+            Id = existing.Id,
+            Category = effectiveCategory,
+            Statement = trimmedStatement,
+            Evidence = existing.Evidence,
+            Confidence = existing.Confidence,
+            CreatedAt = existing.CreatedAt,
+            LastConfirmedAt = now,
+            LastReferencedAt = existing.LastReferencedAt,
+            ReferenceCount = existing.ReferenceCount,
+            IsUserEdited = true
+        };
+
+        await _memoryRepository.UpdateAsync(updated, cancellationToken);
+        return updated;
     }
 
-    private async Task ExtractProductiveHoursAsync(
-        IReadOnlyList<ActivitySpan> spans,
-        CancellationToken cancellationToken)
+    public async Task DeleteMemoryAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var minutesByHour = new double[24];
-        var zone = _clock.LocalTimeZone;
-
-        foreach (var span in spans)
+        var existing = await _memoryRepository.GetByIdAsync(id, cancellationToken);
+        if (existing is null)
         {
-            if (span.Kind != SpanKind.Active || span.Duration <= TimeSpan.Zero)
+            return;
+        }
+
+        var hash = MemoryStatementNormalizer.ComputeHash(existing.Statement);
+        if (!string.IsNullOrEmpty(existing.Statement))
+        {
+            await _memoryRepository.AddTombstoneAsync(
+                new MemoryTombstone
+                {
+                    StatementHash = hash,
+                    DeletedAt = _clock.GetUtcNow()
+                },
+                cancellationToken);
+        }
+
+        await _memoryRepository.DeleteAsync(id, cancellationToken);
+    }
+
+    public async Task RecordReferencedAsync(
+        IEnumerable<Guid> memoryIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(memoryIds);
+
+        var distinctIds = memoryIds.Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return;
+        }
+
+        await _memoryRepository.RecordReferencedAsync(distinctIds, _clock.GetUtcNow(), cancellationToken);
+    }
+
+    public async Task<MemoryDistillationApplyResult> ApplyDistillationAsync(
+        MemoryDistillationResult result,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var now = _clock.GetUtcNow();
+        var existingById = (await _memoryRepository.GetAllAsync(cancellationToken))
+            .ToDictionary(memory => memory.Id);
+        var tombstoneHashes = await _memoryRepository.GetTombstoneHashesAsync(cancellationToken);
+
+        var inserted = 0;
+        var updated = 0;
+        var retired = 0;
+        var skippedTombstoned = 0;
+        var touchedIds = new HashSet<Guid>();
+
+        foreach (var upsert in result.Upserts)
+        {
+            var proposedStatement = TrimAndBound(upsert.Statement, MaxStatementLength);
+            var proposedCategory = TrimAndBound(upsert.Category, MaxCategoryLength);
+            if (string.IsNullOrEmpty(proposedCategory))
+            {
+                proposedCategory = DefaultCategory;
+            }
+
+            var proposedConfidence = Math.Clamp(upsert.Confidence, 0.0, 1.0);
+            var proposedEvidence = NormalizeEvidence(upsert.Evidence);
+
+            if (upsert.Id is { } targetId && existingById.TryGetValue(targetId, out var existing))
+            {
+                if (existing.IsUserEdited)
+                {
+                    // Protect user-edited wording; only raise confidence and merge any new evidence.
+                    var mergedEvidence = MergeEvidence(existing.Evidence, proposedEvidence);
+                    var preserved = new Memory
+                    {
+                        Id = existing.Id,
+                        Category = existing.Category,
+                        Statement = existing.Statement,
+                        Evidence = mergedEvidence,
+                        Confidence = Math.Max(existing.Confidence, proposedConfidence),
+                        CreatedAt = existing.CreatedAt,
+                        LastConfirmedAt = now,
+                        LastReferencedAt = existing.LastReferencedAt,
+                        ReferenceCount = existing.ReferenceCount,
+                        IsUserEdited = true
+                    };
+
+                    await _memoryRepository.UpdateAsync(preserved, cancellationToken);
+                    existingById[targetId] = preserved;
+                    touchedIds.Add(targetId);
+                    updated++;
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(proposedStatement))
+                {
+                    continue;
+                }
+
+                var statementChanged = !string.Equals(
+                    MemoryStatementNormalizer.Normalize(existing.Statement),
+                    MemoryStatementNormalizer.Normalize(proposedStatement),
+                    StringComparison.Ordinal);
+
+                if (statementChanged &&
+                    tombstoneHashes.Contains(MemoryStatementNormalizer.ComputeHash(proposedStatement)))
+                {
+                    skippedTombstoned++;
+                    continue;
+                }
+
+                var refreshed = new Memory
+                {
+                    Id = existing.Id,
+                    Category = proposedCategory,
+                    Statement = proposedStatement,
+                    Evidence = proposedEvidence.Count > 0 ? proposedEvidence : existing.Evidence,
+                    Confidence = proposedConfidence,
+                    CreatedAt = existing.CreatedAt,
+                    LastConfirmedAt = now,
+                    LastReferencedAt = existing.LastReferencedAt,
+                    ReferenceCount = existing.ReferenceCount,
+                    IsUserEdited = false
+                };
+
+                await _memoryRepository.UpdateAsync(refreshed, cancellationToken);
+                existingById[targetId] = refreshed;
+                touchedIds.Add(targetId);
+                updated++;
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(proposedStatement))
             {
                 continue;
             }
 
-            AccumulateLocalMinutesByHour(span.Start, span.End, zone, minutesByHour);
+            var hash = MemoryStatementNormalizer.ComputeHash(proposedStatement);
+            if (tombstoneHashes.Contains(hash))
+            {
+                skippedTombstoned++;
+                continue;
+            }
+
+            var created = new Memory
+            {
+                Id = Guid.NewGuid(),
+                Category = proposedCategory,
+                Statement = proposedStatement,
+                Evidence = proposedEvidence,
+                Confidence = proposedConfidence,
+                CreatedAt = now,
+                LastConfirmedAt = now,
+                LastReferencedAt = null,
+                ReferenceCount = 0,
+                IsUserEdited = false
+            };
+
+            await _memoryRepository.AddAsync(created, cancellationToken);
+            existingById[created.Id] = created;
+            touchedIds.Add(created.Id);
+            inserted++;
         }
 
-        var topHours = Enumerable.Range(0, 24)
-            .Where(hour => minutesByHour[hour] > 0)
-            .OrderByDescending(hour => minutesByHour[hour])
-            .ThenBy(hour => hour)
-            .Take(3)
+        foreach (var retireId in result.Retire.Distinct())
+        {
+            if (touchedIds.Contains(retireId) || !existingById.ContainsKey(retireId))
+            {
+                continue;
+            }
+
+            // Retiring removes the memory without creating a tombstone.
+            await _memoryRepository.DeleteAsync(retireId, cancellationToken);
+            existingById.Remove(retireId);
+            retired++;
+        }
+
+        return new MemoryDistillationApplyResult(inserted, updated, retired, skippedTombstoned);
+    }
+
+    private static string TrimAndBound(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength].TrimEnd();
+    }
+
+    private static IReadOnlyList<string> NormalizeEvidence(IReadOnlyList<string>? evidence)
+    {
+        if (evidence is null || evidence.Count == 0)
+        {
+            return [];
+        }
+
+        return evidence
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim())
+            .Distinct(StringComparer.Ordinal)
             .ToList();
-
-        if (topHours.Count == 0)
-        {
-            return;
-        }
-
-        await _memoryRepository.ReplaceByCategoryAsync(
-            "ProductiveHours",
-            new Memory
-            {
-                Category = "ProductiveHours",
-                Summary = $"Most active hours: {string.Join(", ", topHours.Select(h => $"{h:D2}:00"))}",
-                RelevanceScore = 0.8
-            },
-            cancellationToken);
     }
 
-    private async Task ExtractDistractionPatternsAsync(
-        IReadOnlyList<DistractionSpan> distractions,
-        CancellationToken cancellationToken)
+    private static IReadOnlyList<string> MergeEvidence(
+        IReadOnlyList<string> existing,
+        IReadOnlyList<string> proposed)
     {
-        if (distractions.Count == 0)
+        if (proposed.Count == 0)
         {
-            return;
+            return existing;
         }
 
-        var topDistraction = Rank(distractions).First();
-
-        await _memoryRepository.ReplaceByCategoryAsync(
-            "DistractionPattern",
-            new Memory
-            {
-                Category = "DistractionPattern",
-                Summary = $"Frequent distraction: {topDistraction.Source} ({topDistraction.TotalDuration.TotalMinutes:F0} min across {topDistraction.Count} spans this week)",
-                RelevanceScore = 0.9
-            },
-            cancellationToken);
-    }
-
-    private async Task ExtractRecurringExcusesAsync(
-        IReadOnlyList<DistractionSpan> distractions,
-        CancellationToken cancellationToken)
-    {
-        var sites = distractions.Where(distraction => distraction.IsSite).ToList();
-        if (sites.Count < RecurringSiteThreshold)
+        if (existing.Count == 0)
         {
-            return;
+            return proposed;
         }
 
-        var topSite = Rank(sites).First();
-        await _memoryRepository.ReplaceByCategoryAsync(
-            "RecurringExcuse",
-            new Memory
-            {
-                Category = "RecurringExcuse",
-                Summary = $"Distracting websites come up again and again this week, {topSite.Source} most of all",
-                RelevanceScore = 0.85
-            },
-            cancellationToken);
-    }
-
-    private static IEnumerable<(string Source, TimeSpan TotalDuration, int Count)> Rank(
-        IEnumerable<DistractionSpan> distractions) =>
-        distractions
-            .GroupBy(distraction => distraction.Source, StringComparer.OrdinalIgnoreCase)
-            .Select(group => (
-                Source: group.First().Source,
-                TotalDuration: group.Aggregate(TimeSpan.Zero, (total, item) => total + item.Span.Duration),
-                Count: group.Count()))
-            .OrderByDescending(entry => entry.TotalDuration)
-            .ThenByDescending(entry => entry.Count);
-
-    private sealed record DistractionSpan(ActivitySpan Span, string Source, bool IsSite);
-
-    private static void AccumulateLocalMinutesByHour(
-        DateTimeOffset start,
-        DateTimeOffset end,
-        TimeZoneInfo zone,
-        double[] minutesByHour)
-    {
-        var cursor = start;
-        while (cursor < end)
-        {
-            var local = TimeZoneInfo.ConvertTime(cursor, zone);
-            var ticksIntoHour = local.TimeOfDay.Ticks % TimeSpan.TicksPerHour;
-            var remainingInHour = TimeSpan.FromTicks(TimeSpan.TicksPerHour - ticksIntoHour);
-            var nextHour = cursor + remainingInHour;
-            var sliceEnd = nextHour < end ? nextHour : end;
-
-            minutesByHour[local.Hour] += (sliceEnd - cursor).TotalMinutes;
-            cursor = sliceEnd;
-        }
+        return existing
+            .Concat(proposed)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 }

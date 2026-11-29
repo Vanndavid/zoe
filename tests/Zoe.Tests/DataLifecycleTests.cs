@@ -446,9 +446,22 @@ public class DataExportImportTests : IAsyncLifetime
                 LastVacuumAt = _clock.GetUtcNow(),
                 UpdatedAt = _clock.GetUtcNow()
             });
-            await services.GetRequiredService<IMemoryRepository>().ReplaceByCategoryAsync(
-                "ProductiveHours",
-                new Memory { Category = "ProductiveHours", Summary = "Mornings", RelevanceScore = 0.75 });
+            var memoryRepo = services.GetRequiredService<IMemoryRepository>();
+            await memoryRepo.AddAsync(new Memory
+            {
+                Category = "pattern",
+                Statement = "Most focused in the morning",
+                Evidence = ["stat:3h morning work"],
+                Confidence = 0.75,
+                CreatedAt = _clock.GetUtcNow(),
+                LastConfirmedAt = _clock.GetUtcNow(),
+                IsUserEdited = true
+            });
+            await memoryRepo.AddTombstoneAsync(new MemoryTombstone
+            {
+                StatementHash = MemoryStatementNormalizer.ComputeHash("Deleted memory statement"),
+                DeletedAt = _clock.GetUtcNow()
+            });
             await services.GetRequiredService<IReflectionService>().SaveAsync(day, ReflectionKind.Evening, "Good, steady day.", prompt: "How was today?");
             var commitments = services.GetRequiredService<ICommitmentService>();
             var commitment = await commitments.CreateAsync("Practise for 20 minutes", day, _clock.GetUtcNow(), CommitmentSource.Manual, goal.Id);

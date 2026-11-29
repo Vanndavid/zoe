@@ -128,12 +128,11 @@ using (var scope = host.Services.CreateScope())
     Console.WriteLine($"  State: {context.EstimatedState}");
 
     Console.WriteLine();
-    await memoryService.ExtractMemoriesFromHistoryAsync();
     var memories = await memoryService.GetRelevantMemoriesAsync(5);
     Console.WriteLine($"Memories ({memories.Count}):");
     foreach (var memory in memories)
     {
-        Console.WriteLine($"  [{memory.Category}] {memory.Summary}");
+        Console.WriteLine($"  [{memory.Category}] {memory.Statement}");
     }
 
     Console.WriteLine();

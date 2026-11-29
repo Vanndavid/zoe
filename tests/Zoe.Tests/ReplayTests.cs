@@ -81,7 +81,7 @@ public class ReplayTests : IDisposable
         Assert.NotEmpty(monday.Nudges);
         Assert.All(monday.Nudges, nudge =>
         {
-            Assert.Contains("DistractionActivity", nudge.TriggeredRules);
+            Assert.Contains("DriftFromCommitment", nudge.TriggeredRules);
             Assert.Null(nudge.Prompt.ResponseText);
             Assert.Contains("Ship Widget Compiler v2", nudge.Prompt.StablePrefix);
             Assert.Contains("Implement lexer token tests for Widget Compiler", nudge.Prompt.Prompt);
@@ -150,16 +150,22 @@ public class ReplayTests : IDisposable
         Assert.Contains(learningDiff.CategoryDiffs, d =>
             d.Date == new DateOnly(2026, 6, 10) && d.Category == "Learning" && Math.Abs(d.DeltaMinutes - 50) < 0.01);
 
-        // Reflection prompts must reflect the updated Learning time and goal progress.
+        // Marking NebulaReader as aligned Learning removes the drift nudges during NebulaReader blocks.
+        Assert.True(learningDiff.TotalNudgeDelta < 0);
+        Assert.Contains(learningDiff.NudgeCountDiffs, d => d.Date == new DateOnly(2026, 6, 8) && d.Delta < 0);
+
+        // Reflection and nudge prompts must reflect the updated Learning time and goal progress.
         Assert.Contains(learningDiff.PromptDiffs, p =>
             p.Date == new DateOnly(2026, 6, 8) && p.Kind == "DailyReflection" && p.ChangeKind == "Modified");
+        Assert.Contains(learningDiff.PromptDiffs, p =>
+            p.Date == new DateOnly(2026, 6, 8) && p.Kind == "Nudge");
 
         var report = ReplayComparer.FormatReport(learningDiff);
         Assert.Contains("Learning", report);
         Assert.Contains("Unclassified", report);
         Assert.Contains("DailyReflection", report);
 
-        // Change 2: classify NebulaReader as Distraction -> triggers additional nudges during work hours.
+        // Change 2: classify NebulaReader as Distraction -> shifts Unclassified to Distraction and escalates nudges.
         var distractionRun = await engine.RunAsync(new ReplayOptions
         {
             EventsPath = FixturePath,
@@ -184,8 +190,8 @@ public class ReplayTests : IDisposable
 
         var distractionDiff = await ReplayComparer.CompareDirectoriesAsync(baselineDir, distractionDir);
         Assert.True(distractionDiff.HasDifferences);
-        Assert.True(distractionDiff.TotalNudgeDelta > 0);
-        Assert.Contains(distractionDiff.NudgeCountDiffs, d => d.Date == new DateOnly(2026, 6, 8) && d.Delta > 0);
+        Assert.Contains(distractionDiff.CategoryDiffs, d =>
+            d.Date == new DateOnly(2026, 6, 8) && d.Category == "Distraction" && Math.Abs(d.DeltaMinutes - 40) < 0.01);
         Assert.Contains(distractionDiff.PromptDiffs, p => p.Date == new DateOnly(2026, 6, 8) && p.Kind == "Nudge");
     }
 

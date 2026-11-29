@@ -700,14 +700,20 @@ public class EveningReflectionTests : IAsyncLifetime
         };
         await goalRepo.AddAsync(goal);
 
-        var ruleService = provider.GetRequiredService<IActivityRuleService>();
-        await ruleService.AddAsync(
-            appPattern: "Code",
-            titlePattern: null,
-            category: ActivityCategory.Work,
-            goalId: goal.Id,
-            source: RuleSource.User);
-        await provider.GetRequiredService<IActivityClassifier>().WarmUpAsync();
+        var ruleRepo = provider.GetRequiredService<IClassificationRuleRepository>();
+        await ruleRepo.AddAsync(new ClassificationRule
+        {
+            Order = 0,
+            AppPattern = "Code",
+            TitlePattern = null,
+            Category = ActivityCategory.Work,
+            GoalId = goal.Id,
+            Source = RuleSource.User,
+            CreatedAt = At(date, 8, 0)
+        });
+        var classifier = provider.GetRequiredService<IActivityClassifier>();
+        classifier.Invalidate();
+        await classifier.WarmUpAsync();
 
         await using (var eventScope = provider.CreateAsyncScope())
         {

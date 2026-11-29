@@ -588,6 +588,20 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("WeeklyReviewDay")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Sunday");
+
+                    b.Property<bool>("WeeklyReviewEnabled")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<long>("WeeklyReviewTime")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(612000000000L);
+
                     b.Property<long>("WorkDayEnd")
                         .HasColumnType("INTEGER");
 

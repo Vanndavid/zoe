@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Application.Services.Reflections;
+using Zoe.Domain.Enums;
 
 namespace Zoe.UI.ViewModels;
 
@@ -63,11 +64,23 @@ public partial class ReflectionWindowViewModel : ObservableObject
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
+        var isWeekly = session.Kind == ReflectionKind.Weekly;
         WindowTitle = string.IsNullOrWhiteSpace(session.Title) ? "Reflection" : session.Title;
-        DateSubtitle = session.LocalDate.ToString("dddd, MMM d, yyyy", CultureInfo.CurrentCulture);
+        DateSubtitle = isWeekly
+            ? $"Week of {session.LocalDate.ToString("MMM d", CultureInfo.CurrentCulture)} – {session.LocalDate.AddDays(6).ToString("MMM d, yyyy", CultureInfo.CurrentCulture)}"
+            : session.LocalDate.ToString("dddd, MMM d, yyyy", CultureInfo.CurrentCulture);
         DraftText = session.Draft.Draft;
         IsFallbackDraft = session.Draft.IsFallback;
-        ProposedDateSubtitle = $"For {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}";
+        FallbackNotice = isWeekly
+            ? "Offline summary built from this week's facts."
+            : "Offline draft built from today's facts.";
+        DismissButtonText = isWeekly ? "Later" : "Not tonight";
+        CommitmentStepHeading = isWeekly
+            ? "Commit to this change for next week?"
+            : "Commit to these for tomorrow?";
+        ProposedDateSubtitle = isWeekly
+            ? $"Starting {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}"
+            : $"For {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}";
 
         foreach (var question in session.Draft.Questions)
         {
@@ -85,6 +98,12 @@ public partial class ReflectionWindowViewModel : ObservableObject
     public string DraftText { get; }
 
     public bool IsFallbackDraft { get; }
+
+    public string FallbackNotice { get; }
+
+    public string DismissButtonText { get; }
+
+    public string CommitmentStepHeading { get; }
 
     public string ProposedDateSubtitle { get; }
 
@@ -152,9 +171,11 @@ public partial class ReflectionWindowViewModel : ObservableObject
 
         IsBusy = true;
         ErrorMessage = string.Empty;
-        BusyStatus = _session.ProposeCommitments is not null
-            ? "Saving reflection and checking for tomorrow's commitments..."
-            : "Saving reflection...";
+        BusyStatus = _session.Kind == ReflectionKind.Weekly
+            ? "Saving weekly review..."
+            : _session.ProposeCommitments is not null
+                ? "Saving reflection and checking for tomorrow's commitments..."
+                : "Saving reflection...";
 
         try
         {

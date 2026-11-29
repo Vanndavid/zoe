@@ -22,8 +22,16 @@ public class CheckInSchedulerTests : IAsyncLifetime
 
     // 2026-06-15 is a Monday in DST (UTC-4).
     private static readonly DateOnly TestMonday = new(2026, 6, 15);
+    // 2026-06-19 is a Friday in DST (UTC-4).
+    private static readonly DateOnly TestFriday = new(2026, 6, 19);
     // 2026-06-20 is a Saturday in DST (UTC-4).
     private static readonly DateOnly TestSaturday = new(2026, 6, 20);
+    // 2026-06-21 is a Sunday in DST (UTC-4).
+    private static readonly DateOnly TestSunday = new(2026, 6, 21);
+    // 2026-06-22 is the following Monday in DST (UTC-4).
+    private static readonly DateOnly TestNextMonday = new(2026, 6, 22);
+    // 2026-06-23 is the following Tuesday in DST (UTC-4).
+    private static readonly DateOnly TestNextTuesday = new(2026, 6, 23);
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"zoe-checkin-{Guid.NewGuid():N}.db");
 
@@ -32,6 +40,10 @@ public class CheckInSchedulerTests : IAsyncLifetime
         var clock = CreateClock(TestMonday, new TimeOnly(8, 0));
         await using var provider = BuildProvider(clock);
         await provider.MigrateZoeDatabaseAsync();
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            WeeklyReviewEnabled = false
+        });
     }
 
     public Task DisposeAsync()
@@ -248,7 +260,8 @@ public class CheckInSchedulerTests : IAsyncLifetime
         await disabledProvider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
         {
             CheckInsEnabled = false,
-            CheckInDays = CheckInDays.Everyday
+            CheckInDays = CheckInDays.Everyday,
+            WeeklyReviewEnabled = false
         });
 
         var disabledScheduler = CreateScheduler(disabledProvider, weekdayClock);
@@ -280,7 +293,8 @@ public class CheckInSchedulerTests : IAsyncLifetime
             CheckInsEnabled = true,
             MorningCheckInTime = new TimeOnly(17, 0),
             EveningCheckInTime = new TimeOnly(18, 0),
-            CheckInDays = CheckInDays.Weekdays
+            CheckInDays = CheckInDays.Weekdays,
+            WeeklyReviewEnabled = false
         });
 
         var scheduler = CreateScheduler(provider, clock);
@@ -350,6 +364,152 @@ public class CheckInSchedulerTests : IAsyncLifetime
         var hostedServices = provider.GetServices<IHostedService>().ToList();
         Assert.Contains(hostedServices, service => service is CheckInSchedulerService);
         Assert.Contains(hostedServices, service => service is CheckInReminderService);
+    }
+
+    [Fact]
+    public void CheckInSchedule_WeeklyReview_ComputesDateScheduledTimeAndFollowingDayDeadline()
+    {
+        var defaults = new UserSettings();
+        Assert.True(CheckInSchedule.IsWeeklyReviewDay(defaults, TestSunday));
+        Assert.False(CheckInSchedule.IsWeeklyReviewDay(defaults, TestMonday));
+        Assert.Equal(TestSunday, CheckInSchedule.WeeklyReviewDate(defaults, TestMonday));
+        Assert.Equal(TestSunday, CheckInSchedule.WeeklyReviewDate(defaults, TestSunday));
+
+        Assert.Equal(
+            LocalDay.At(TestSunday, new TimeOnly(17, 0), DstZone),
+            CheckInSchedule.ScheduledAt(defaults, CheckInKind.Weekly, TestSunday, DstZone));
+
+        var (_, mondayEnd) = LocalDay.Range(TestNextMonday, DstZone);
+        Assert.Equal(
+            mondayEnd,
+            CheckInSchedule.Deadline(defaults, CheckInKind.Weekly, TestSunday, DstZone));
+
+        var fridaySettings = new UserSettings { WeeklyReviewDay = DayOfWeek.Friday, WeeklyReviewTime = new TimeOnly(16, 0) };
+        Assert.Equal(TestFriday, CheckInSchedule.WeeklyReviewDate(fridaySettings, TestMonday));
+        Assert.Equal(TestFriday, CheckInSchedule.WeeklyReviewDate(fridaySettings, TestSunday));
+    }
+
+    [Fact]
+    public async Task RunOnceAsync_WeeklyReview_FiresOnReviewDayIgnoringCheckInDaysAndDoesNotRepeat()
+    {
+        var weeklyHandler = new FakeCheckInHandler(CheckInKind.Weekly);
+        var clock = CreateClock(TestSunday, new TimeOnly(16, 59));
+
+        await using var provider = BuildProvider(clock, weeklyHandler);
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            CheckInsEnabled = false,
+            CheckInDays = CheckInDays.Weekdays, // Sunday is NOT a daily check-in day.
+            WeeklyReviewEnabled = true,
+            WeeklyReviewDay = DayOfWeek.Sunday,
+            WeeklyReviewTime = new TimeOnly(17, 0)
+        });
+
+        var scheduler = CreateScheduler(provider, clock);
+
+        // 16:59 Sunday -> too early.
+        await scheduler.RunOnceAsync();
+        Assert.Empty(weeklyHandler.RunDates);
+
+        // 17:00 Sunday -> fires even though CheckInDays is Weekdays and CheckInsEnabled is false.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await scheduler.RunOnceAsync();
+        Assert.Equal([TestSunday], weeklyHandler.RunDates);
+
+        // Next day (Monday 09:00) -> already fired for Sunday, must NOT fire again.
+        clock.SetUtcNow(LocalDay.At(TestNextMonday, new TimeOnly(9, 0), DstZone));
+        await scheduler.RunOnceAsync();
+        Assert.Single(weeklyHandler.RunDates);
+
+        var fired = Assert.Single(await GetFiredEventsAsync(provider));
+        Assert.Equal("Weekly", fired.Payload.Get("kind"));
+        Assert.Equal("2026-06-21", fired.Payload.Get("localDate"));
+    }
+
+    [Fact]
+    public async Task RunOnceAsync_WeeklyReview_CatchesUpUntilEndOfFollowingDay()
+    {
+        var weeklyHandler = new FakeCheckInHandler(CheckInKind.Weekly);
+        var clock = CreateClock(TestNextMonday, new TimeOnly(23, 59));
+
+        await using var provider = BuildProvider(clock, weeklyHandler);
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            CheckInsEnabled = false,
+            WeeklyReviewEnabled = true,
+            WeeklyReviewDay = DayOfWeek.Sunday,
+            WeeklyReviewTime = new TimeOnly(17, 0)
+        });
+
+        var scheduler = CreateScheduler(provider, clock);
+
+        // Missed Sunday; catches up at 23:59 on Monday (the following day) for Sunday's review date.
+        await scheduler.RunOnceAsync();
+        Assert.Equal([TestSunday], weeklyHandler.RunDates);
+        Assert.Equal(TestMonday, LocalDay.WeekStart(weeklyHandler.RunDates[0]));
+
+        // Restart / second tick on Monday -> does not fire twice.
+        await scheduler.RunOnceAsync();
+        Assert.Single(weeklyHandler.RunDates);
+    }
+
+    [Fact]
+    public async Task RunOnceAsync_WeeklyReview_DoesNotFireAfterCatchUpDeadlineOrWhenDisabled()
+    {
+        var weeklyHandler = new FakeCheckInHandler(CheckInKind.Weekly);
+        var clock = CreateClock(TestNextTuesday, new TimeOnly(0, 0));
+
+        await using var provider = BuildProvider(clock, weeklyHandler);
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            CheckInsEnabled = false,
+            WeeklyReviewEnabled = true,
+            WeeklyReviewDay = DayOfWeek.Sunday,
+            WeeklyReviewTime = new TimeOnly(17, 0)
+        });
+
+        var scheduler = CreateScheduler(provider, clock);
+
+        // Tuesday 00:00 is past Monday's end-of-day catch-up deadline.
+        await scheduler.RunOnceAsync();
+        Assert.Empty(weeklyHandler.RunDates);
+
+        // Disabled on the following Sunday at 17:00 -> does not fire.
+        var nextSunday = TestSunday.AddDays(7);
+        clock.SetUtcNow(LocalDay.At(nextSunday, new TimeOnly(17, 0), DstZone));
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            CheckInsEnabled = false,
+            WeeklyReviewEnabled = false,
+            WeeklyReviewDay = DayOfWeek.Sunday,
+            WeeklyReviewTime = new TimeOnly(17, 0)
+        });
+
+        await scheduler.RunOnceAsync();
+        Assert.Empty(weeklyHandler.RunDates);
+    }
+
+    [Fact]
+    public async Task RunOnceAsync_WeeklyReview_SupportsCustomReviewDayAndCatchUp()
+    {
+        var weeklyHandler = new FakeCheckInHandler(CheckInKind.Weekly);
+        var clock = CreateClock(TestSaturday, new TimeOnly(10, 0));
+
+        await using var provider = BuildProvider(clock, weeklyHandler);
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            CheckInsEnabled = false,
+            WeeklyReviewEnabled = true,
+            WeeklyReviewDay = DayOfWeek.Friday,
+            WeeklyReviewTime = new TimeOnly(16, 0)
+        });
+
+        var scheduler = CreateScheduler(provider, clock);
+
+        // Missed Friday 16:00 -> catches up on Saturday morning for Friday's review date.
+        await scheduler.RunOnceAsync();
+        Assert.Equal([TestFriday], weeklyHandler.RunDates);
+        Assert.Equal(TestMonday, LocalDay.WeekStart(weeklyHandler.RunDates[0]));
     }
 
     private static FakeTimeProvider CreateClock(DateOnly date, TimeOnly time)

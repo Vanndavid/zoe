@@ -83,11 +83,17 @@ public sealed class ReflectionSessionWorkflow
         }
 
         var settings = await _settingsRepository.GetAsync(ct) ?? new UserSettings();
-        var dueAt = CheckInSchedule.ScheduledAt(
-            settings,
-            CheckInKind.Evening,
-            session.ProposedDate,
-            _clock.LocalTimeZone);
+        var dueAt = session.ProposedSource == CommitmentSource.Review
+            ? CheckInSchedule.ScheduledAt(
+                settings,
+                CheckInKind.Weekly,
+                CheckInSchedule.WeeklyReviewDate(settings, session.ProposedDate),
+                _clock.LocalTimeZone)
+            : CheckInSchedule.ScheduledAt(
+                settings,
+                CheckInKind.Evening,
+                session.ProposedDate,
+                _clock.LocalTimeZone);
 
         var created = new List<Commitment>();
         foreach (var proposal in confirmed)

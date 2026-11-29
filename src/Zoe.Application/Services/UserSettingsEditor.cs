@@ -26,6 +26,12 @@ public sealed record SettingsEdits
 
     public CheckInDays? CheckInDays { get; init; }
 
+    public bool? WeeklyReviewEnabled { get; init; }
+
+    public DayOfWeek? WeeklyReviewDay { get; init; }
+
+    public TimeOnly? WeeklyReviewTime { get; init; }
+
     public int? MaxInterventionsPerHour { get; init; }
 
     public TimeOnly? QuietHoursStart { get; init; }
@@ -60,7 +66,10 @@ public sealed record SettingsFormInput(
     string QuietHoursEnd,
     string RawEventRetentionDays = "",
     string MonthlyBudgetUsd = "",
-    CoachTone? CoachTone = null);
+    CoachTone? CoachTone = null,
+    bool? WeeklyReviewEnabled = null,
+    DayOfWeek? WeeklyReviewDay = null,
+    string WeeklyReviewTime = "");
 
 public static class UserSettingsEditor
 {
@@ -166,6 +175,15 @@ public static class UserSettingsEditor
                 "Coach tone must be a defined CoachTone value.");
         }
 
+        var weeklyReviewDay = edits.WeeklyReviewDay ?? current.WeeklyReviewDay;
+        if (!Enum.IsDefined(weeklyReviewDay))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                weeklyReviewDay,
+                "Weekly review day must be a defined DayOfWeek value.");
+        }
+
         var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
 
         return new UserSettings
@@ -181,6 +199,9 @@ public static class UserSettingsEditor
             MorningCheckInTime = edits.MorningCheckInTime ?? current.MorningCheckInTime,
             EveningCheckInTime = edits.EveningCheckInTime ?? current.EveningCheckInTime,
             CheckInDays = edits.CheckInDays ?? current.CheckInDays,
+            WeeklyReviewEnabled = edits.WeeklyReviewEnabled ?? current.WeeklyReviewEnabled,
+            WeeklyReviewDay = weeklyReviewDay,
+            WeeklyReviewTime = edits.WeeklyReviewTime ?? current.WeeklyReviewTime,
             MaxInterventionsPerHour = maxPerHour,
             QuietHoursStart = quietStart,
             QuietHoursEnd = quietEnd,
@@ -317,6 +338,26 @@ public static class UserSettingsEditor
             monthlyBudget = parsedBudget;
         }
 
+        // Left blank, the weekly review time stays as it is.
+        TimeOnly? weeklyReviewTime = null;
+        var weeklyTimeRaw = input.WeeklyReviewTime?.Trim() ?? string.Empty;
+        if (weeklyTimeRaw.Length > 0)
+        {
+            if (!TryParseTime(weeklyTimeRaw, out var parsedWeeklyTime))
+            {
+                error = "Weekly review time must be in HH:mm format (e.g. 17:00).";
+                return false;
+            }
+
+            weeklyReviewTime = parsedWeeklyTime;
+        }
+
+        if (input.WeeklyReviewDay.HasValue && !Enum.IsDefined(input.WeeklyReviewDay.Value))
+        {
+            error = "Weekly review day must be a valid day of the week.";
+            return false;
+        }
+
         edits = new SettingsEdits
         {
             MonitoringEnabled = input.MonitoringEnabled,
@@ -331,7 +372,10 @@ public static class UserSettingsEditor
             ClearQuietHours = clearQuietHours,
             RawEventRetentionDays = retention,
             MonthlyBudgetUsd = monthlyBudget,
-            CoachTone = input.CoachTone
+            CoachTone = input.CoachTone,
+            WeeklyReviewEnabled = input.WeeklyReviewEnabled,
+            WeeklyReviewDay = input.WeeklyReviewDay,
+            WeeklyReviewTime = weeklyReviewTime
         };
 
         return true;

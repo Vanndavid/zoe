@@ -130,6 +130,18 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(settings => settings.CheckInDays)
                 .HasDefaultValue(CheckInDays.Weekdays)
                 .ValueGeneratedNever();
+            entity.Property(settings => settings.WeeklyReviewEnabled)
+                .HasDefaultValue(true)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.WeeklyReviewDay)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .HasDefaultValue(DayOfWeek.Sunday)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.WeeklyReviewTime)
+                .HasConversion(timeOnlyConverter)
+                .HasDefaultValue(new TimeOnly(17, 0))
+                .ValueGeneratedNever();
             entity.Property(settings => settings.MaxInterventionsPerHour)
                 .HasDefaultValue(3)
                 .ValueGeneratedNever();

@@ -55,6 +55,8 @@ public sealed class CheckInSchedulerService : BackgroundService
             var todayText = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
             UserSettings settings;
+            bool dailyDueToday;
+            DateOnly? weeklyReviewDate;
             IReadOnlyList<ActivityEvent> firedEvents;
 
             await using (var scope = _scopeFactory.CreateAsyncScope())
@@ -62,7 +64,10 @@ public sealed class CheckInSchedulerService : BackgroundService
                 var settingsRepository = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
                 settings = await settingsRepository.GetAsync(cancellationToken) ?? new UserSettings();
 
-                if (!settings.CheckInsEnabled || !CheckInSchedule.IsCheckInDay(settings, today))
+                dailyDueToday = settings.CheckInsEnabled && CheckInSchedule.IsCheckInDay(settings, today);
+                weeklyReviewDate = FindWeeklyReviewDate(settings, today);
+
+                if (!dailyDueToday && weeklyReviewDate is null)
                 {
                     return;
                 }
@@ -73,23 +78,40 @@ public sealed class CheckInSchedulerService : BackgroundService
                     cancellationToken: cancellationToken);
             }
 
-            foreach (var kind in DailyKinds)
+            if (dailyDueToday)
             {
-                var scheduledAt = CheckInSchedule.ScheduledAt(settings, kind, today, zone);
-                var deadline = CheckInSchedule.Deadline(settings, kind, today, zone);
-
-                if (now < scheduledAt || now > deadline)
+                foreach (var kind in DailyKinds)
                 {
-                    continue;
-                }
+                    var scheduledAt = CheckInSchedule.ScheduledAt(settings, kind, today, zone);
+                    var deadline = CheckInSchedule.Deadline(settings, kind, today, zone);
 
-                var kindName = kind.ToString();
-                if (HasFired(firedEvents, kindName, todayText))
+                    if (now < scheduledAt || now > deadline)
+                    {
+                        continue;
+                    }
+
+                    var kindName = kind.ToString();
+                    if (HasFired(firedEvents, kindName, todayText))
+                    {
+                        continue;
+                    }
+
+                    await FireKindAsync(kind, today, todayText, now, cancellationToken);
+                }
+            }
+
+            if (weeklyReviewDate is { } reviewDate)
+            {
+                var scheduledAt = CheckInSchedule.ScheduledAt(settings, CheckInKind.Weekly, reviewDate, zone);
+                var deadline = CheckInSchedule.Deadline(settings, CheckInKind.Weekly, reviewDate, zone);
+                var reviewDateText = reviewDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+                if (now >= scheduledAt &&
+                    now < deadline &&
+                    !HasFired(firedEvents, nameof(CheckInKind.Weekly), reviewDateText))
                 {
-                    continue;
+                    await FireKindAsync(CheckInKind.Weekly, reviewDate, reviewDateText, now, cancellationToken);
                 }
-
-                await FireKindAsync(kind, today, todayText, now, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -173,6 +195,27 @@ public sealed class CheckInSchedulerService : BackgroundService
             kind,
             localDateText,
             handlers.Count);
+    }
+
+    private static DateOnly? FindWeeklyReviewDate(UserSettings settings, DateOnly today)
+    {
+        if (!settings.WeeklyReviewEnabled)
+        {
+            return null;
+        }
+
+        if (CheckInSchedule.IsWeeklyReviewDay(settings, today))
+        {
+            return today;
+        }
+
+        var yesterday = today.AddDays(-1);
+        if (CheckInSchedule.IsWeeklyReviewDay(settings, yesterday))
+        {
+            return yesterday;
+        }
+
+        return null;
     }
 
     private static bool HasFired(

@@ -98,12 +98,19 @@ public sealed class CheckInReminderService : BackgroundService
         var commitments = scope.ServiceProvider.GetRequiredService<ICommitmentRepository>();
         var commitmentService = scope.ServiceProvider.GetRequiredService<ICommitmentService>();
 
+        var zone = _timeProvider.LocalTimeZone;
         var cutoff = today.AddDays(-CloseOpenAfterDays);
         var staleCommitments = await commitments.GetOpenAsync(onOrBefore: cutoff, cancellationToken);
         var hadFailure = false;
 
         foreach (var commitment in staleCommitments)
         {
+            // Multi-day commitments (such as week-long review changes) stay open until 3 days after their due date.
+            if (LocalDay.Of(commitment.DueAt, zone) > cutoff)
+            {
+                continue;
+            }
+
             try
             {
                 await commitmentService.RecordOutcomeAsync(

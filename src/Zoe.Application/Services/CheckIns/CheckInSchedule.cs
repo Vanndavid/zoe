@@ -33,6 +33,21 @@ public static class CheckInSchedule
         return (settings.CheckInDays & flag) != 0;
     }
 
+    public static bool IsWeeklyReviewDay(UserSettings settings, DateOnly date)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return date.DayOfWeek == settings.WeeklyReviewDay;
+    }
+
+    /// <summary>The configured weekly review date within the Monday-to-Sunday week containing <paramref name="anyDayInWeek"/>.</summary>
+    public static DateOnly WeeklyReviewDate(UserSettings settings, DateOnly anyDayInWeek)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var weekStart = LocalDay.WeekStart(anyDayInWeek);
+        var offset = ((int)settings.WeeklyReviewDay + 6) % 7;
+        return weekStart.AddDays(offset);
+    }
+
     /// <summary>The first check-in day after <paramref name="date"/> (the next day when no days are set).</summary>
     public static DateOnly NextCheckInDay(UserSettings settings, DateOnly date) =>
         FindCheckInDay(settings, date, step: 1) ?? date.AddDays(1);
@@ -70,6 +85,7 @@ public static class CheckInSchedule
         {
             CheckInKind.Morning => settings.MorningCheckInTime,
             CheckInKind.Evening => settings.EveningCheckInTime,
+            CheckInKind.Weekly => settings.WeeklyReviewTime,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported check-in kind.")
         };
 
@@ -84,6 +100,12 @@ public static class CheckInSchedule
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(zone);
+
+        if (kind == CheckInKind.Weekly)
+        {
+            var (_, followingDayEnd) = LocalDay.Range(date.AddDays(1), zone);
+            return followingDayEnd;
+        }
 
         var defaultDeadlineTime = kind switch
         {

@@ -26,6 +26,12 @@ public sealed class UserSettings
 
     public CheckInDays CheckInDays { get; init; } = CheckInDays.Weekdays;
 
+    public bool WeeklyReviewEnabled { get; init; } = true;
+
+    public DayOfWeek WeeklyReviewDay { get; init; } = DayOfWeek.Sunday;
+
+    public TimeOnly WeeklyReviewTime { get; init; } = new(17, 0);
+
     public int MaxInterventionsPerHour { get; init; } = 3;
 
     public TimeOnly? QuietHoursStart { get; init; }

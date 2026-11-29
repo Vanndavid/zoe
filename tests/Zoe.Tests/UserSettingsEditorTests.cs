@@ -21,6 +21,9 @@ public class UserSettingsEditorTests
         MorningCheckInTime = new TimeOnly(8, 15),
         EveningCheckInTime = new TimeOnly(19, 30),
         CheckInDays = CheckInDays.Monday | CheckInDays.Wednesday | CheckInDays.Friday,
+        WeeklyReviewEnabled = false,
+        WeeklyReviewDay = DayOfWeek.Friday,
+        WeeklyReviewTime = new TimeOnly(16, 30),
         MaxInterventionsPerHour = 7,
         QuietHoursStart = new TimeOnly(21, 30),
         QuietHoursEnd = new TimeOnly(6, 30),
@@ -59,6 +62,9 @@ public class UserSettingsEditorTests
             (nameof(UserSettings.MorningCheckInTime), new SettingsEdits { MorningCheckInTime = new TimeOnly(9, 15) }, new TimeOnly(9, 15)),
             (nameof(UserSettings.EveningCheckInTime), new SettingsEdits { EveningCheckInTime = new TimeOnly(18, 45) }, new TimeOnly(18, 45)),
             (nameof(UserSettings.CheckInDays), new SettingsEdits { CheckInDays = CheckInDays.Everyday }, CheckInDays.Everyday),
+            (nameof(UserSettings.WeeklyReviewEnabled), new SettingsEdits { WeeklyReviewEnabled = true }, true),
+            (nameof(UserSettings.WeeklyReviewDay), new SettingsEdits { WeeklyReviewDay = DayOfWeek.Saturday }, DayOfWeek.Saturday),
+            (nameof(UserSettings.WeeklyReviewTime), new SettingsEdits { WeeklyReviewTime = new TimeOnly(18, 0) }, new TimeOnly(18, 0)),
             (nameof(UserSettings.MaxInterventionsPerHour), new SettingsEdits { MaxInterventionsPerHour = 4 }, 4),
             (nameof(UserSettings.QuietHoursStart), new SettingsEdits { QuietHoursStart = new TimeOnly(22, 0) }, new TimeOnly(22, 0)),
             (nameof(UserSettings.QuietHoursEnd), new SettingsEdits { QuietHoursEnd = new TimeOnly(7, 0) }, new TimeOnly(7, 0)),
@@ -373,6 +379,45 @@ public class UserSettingsEditorTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             UserSettingsEditor.Apply(new UserSettings(), new SettingsEdits { CoachTone = (CoachTone)999 }));
+    }
+
+    [Fact]
+    public void NewSettings_DefaultWeeklyReviewSettingsMatchSpec()
+    {
+        var defaults = new UserSettings();
+        Assert.True(defaults.WeeklyReviewEnabled);
+        Assert.Equal(DayOfWeek.Sunday, defaults.WeeklyReviewDay);
+        Assert.Equal(new TimeOnly(17, 0), defaults.WeeklyReviewTime);
+    }
+
+    [Fact]
+    public void Apply_InvalidWeeklyReviewDay_ThrowsArgumentOutOfRangeException()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            UserSettingsEditor.Apply(new UserSettings(), new SettingsEdits { WeeklyReviewDay = (DayOfWeek)99 }));
+    }
+
+    [Fact]
+    public void TryBuildEdits_WeeklyReviewFields_ValidatesAndParses()
+    {
+        var validInput = new SettingsFormInput(
+            true, true, string.Empty, "09:00", "17:00", "15", "3", "", "",
+            WeeklyReviewEnabled: false,
+            WeeklyReviewDay: DayOfWeek.Saturday,
+            WeeklyReviewTime: "16:45");
+
+        var ok = UserSettingsEditor.TryBuildEdits(validInput, out var edits, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.NotNull(edits);
+        Assert.False(edits.WeeklyReviewEnabled);
+        Assert.Equal(DayOfWeek.Saturday, edits.WeeklyReviewDay);
+        Assert.Equal(new TimeOnly(16, 45), edits.WeeklyReviewTime);
+
+        var badTimeInput = validInput with { WeeklyReviewTime = "25:00" };
+        Assert.False(UserSettingsEditor.TryBuildEdits(badTimeInput, out _, out var timeError));
+        Assert.False(string.IsNullOrWhiteSpace(timeError));
     }
 
     private static void AssertAllPropertiesMatchExcept(

@@ -844,6 +844,18 @@
                             <CheckBox Content="Sun" IsChecked="{Binding CheckInSunday}" Margin="0,2,12,2"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Weekly Review" FontWeight="Bold" Margin="0,12,0,4"/>
+                        <CheckBox Content="Enable weekly review" IsChecked="{Binding WeeklyReviewEnabled}" Margin="0,4"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <TextBlock Text="Day:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding WeeklyReviewDays}"
+                                      SelectedItem="{Binding WeeklyReviewDay}"
+                                      Width="120" Margin="0,0,20,0"/>
+                            <TextBlock Text="Time (HH:mm):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Text="{Binding WeeklyReviewTime, UpdateSourceTrigger=PropertyChanged}"
+                                     Width="70"/>
+                        </StackPanel>
+
                         <TextBlock Text="Schedule &amp; Nudges" FontWeight="Bold" Margin="0,12,0,6"/>
                         <Grid Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>

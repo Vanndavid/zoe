@@ -106,6 +106,17 @@ public partial class MainViewModel : ObservableObject
         CoachTone.Blunt
     ];
 
+    public IReadOnlyList<DayOfWeek> WeeklyReviewDays { get; } =
+    [
+        DayOfWeek.Monday,
+        DayOfWeek.Tuesday,
+        DayOfWeek.Wednesday,
+        DayOfWeek.Thursday,
+        DayOfWeek.Friday,
+        DayOfWeek.Saturday,
+        DayOfWeek.Sunday
+    ];
+
     [ObservableProperty]
     private int _selectedTabIndex;
 
@@ -156,6 +167,15 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _checkInSunday;
+
+    [ObservableProperty]
+    private bool _weeklyReviewEnabled = true;
+
+    [ObservableProperty]
+    private DayOfWeek _weeklyReviewDay = DayOfWeek.Sunday;
+
+    [ObservableProperty]
+    private string _weeklyReviewTime = "17:00";
 
     [ObservableProperty]
     private string _workDayStartText = "09:00";
@@ -211,6 +231,13 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (!SettingsViewModel.TryParseTime(WeeklyReviewTime, out var weeklyTime))
+        {
+            SettingsValidationError = "Weekly review time must be in HH:mm format (00:00–23:59).";
+            StatusText = SettingsValidationError;
+            return;
+        }
+
         var input = new SettingsFormInput(
             MonitoringEnabled,
             AutoStart,
@@ -238,6 +265,9 @@ public partial class MainViewModel : ObservableObject
             MorningCheckInTime = morningTime,
             EveningCheckInTime = eveningTime,
             CheckInDays = BuildCheckInDays(),
+            WeeklyReviewEnabled = WeeklyReviewEnabled,
+            WeeklyReviewDay = WeeklyReviewDay,
+            WeeklyReviewTime = weeklyTime,
             CoachTone = CoachTone
         };
 
@@ -334,6 +364,9 @@ public partial class MainViewModel : ObservableObject
         MorningCheckInTime = settings.MorningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         EveningCheckInTime = settings.EveningCheckInTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         ApplyCheckInDays(settings.CheckInDays);
+        WeeklyReviewEnabled = settings.WeeklyReviewEnabled;
+        WeeklyReviewDay = settings.WeeklyReviewDay;
+        WeeklyReviewTime = settings.WeeklyReviewTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         WorkDayStartText = settings.WorkDayStart.ToString(TimeFormat, CultureInfo.InvariantCulture);
         WorkDayEndText = settings.WorkDayEnd.ToString(TimeFormat, CultureInfo.InvariantCulture);
         InterventionCooldownMinutesText = settings.InterventionCooldownMinutes.ToString(CultureInfo.InvariantCulture);

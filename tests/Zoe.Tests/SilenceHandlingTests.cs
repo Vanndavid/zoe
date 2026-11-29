@@ -38,6 +38,10 @@ public class SilenceHandlingTests : IAsyncLifetime
         var clock = CreateClock(Monday, new TimeOnly(8, 0));
         await using var provider = BuildProvider(clock);
         await provider.MigrateZoeDatabaseAsync();
+        await provider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
+        {
+            WeeklyReviewEnabled = false
+        });
     }
 
     public Task DisposeAsync()

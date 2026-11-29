@@ -10,6 +10,7 @@ using Zoe.Application.Services;
 using Zoe.Application.Services.ActivityRules;
 using Zoe.Application.Services.CheckIns;
 using Zoe.Application.Services.Reflections;
+using Zoe.Application.Services.Reviews;
 using Zoe.Application.Services.Secrets;
 using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
@@ -100,6 +101,9 @@ public static class ServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventHandler, EveningReflectionTrigger>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, ReflectionReadyResponseHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, NudgeResponseHandler>());
+        services.TryAddScoped<IWeeklyReviewService, WeeklyReviewService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, WeeklyReviewCheckInHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, WeeklyReviewReadyResponseHandler>());
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();

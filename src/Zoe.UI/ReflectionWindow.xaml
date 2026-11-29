@@ -1,0 +1,155 @@
+<Window x:Class="Zoe.UI.ReflectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding WindowTitle}"
+        Width="560"
+        MinWidth="460"
+        MaxHeight="720"
+        SizeToContent="Height"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20">
+            <TextBlock Text="{Binding WindowTitle}"
+                       FontSize="18"
+                       FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding DateSubtitle}"
+                       FontSize="12"
+                       Opacity="0.65"
+                       Margin="0,2,0,14"/>
+
+            <!-- Step 1: Draft + Questions -->
+            <StackPanel Visibility="{Binding IsReflectionStep, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Border Background="#F5F7FA"
+                        BorderBrush="#D9E0E8"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12"
+                        Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="{Binding DraftText}"
+                                   TextWrapping="Wrap"
+                                   LineHeight="20"/>
+                        <TextBlock Text="Offline draft built from today's facts."
+                                   FontSize="11"
+                                   Opacity="0.65"
+                                   Margin="0,8,0,0"
+                                   Visibility="{Binding IsFallbackDraft, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Questions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="{Binding Question}"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+                                <TextBox Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         MinHeight="72"
+                                         MaxHeight="160"
+                                         MaxLength="8000"
+                                         Padding="8,6"
+                                         IsEnabled="{Binding DataContext.IsNotBusy, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding BusyStatus}"
+                           FontSize="12"
+                           Opacity="0.7"
+                           Margin="0,0,0,10"
+                           Visibility="{Binding HasBusyStatus, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="Crimson"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10"
+                           Visibility="{Binding HasErrorMessage, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Not tonight"
+                            Command="{Binding CloseCommand}"
+                            Padding="14,6"
+                            Margin="0,0,8,0"/>
+                    <Button Content="Save"
+                            Command="{Binding SaveCommand}"
+                            Padding="18,6"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Step 2: Confirm proposed commitments -->
+            <StackPanel Visibility="{Binding IsCommitmentStep, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="Reflection saved."
+                           FontSize="12"
+                           Foreground="#2E7D32"
+                           Margin="0,0,0,10"/>
+
+                <TextBlock Text="Commit to these for tomorrow?"
+                           FontSize="15"
+                           FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding ProposedDateSubtitle}"
+                           FontSize="12"
+                           Opacity="0.65"
+                           Margin="0,2,0,12"/>
+
+                <ItemsControl ItemsSource="{Binding ProposedCommitments}" Margin="0,0,0,14">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="#E2E6EC"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="10,8"
+                                    Margin="0,0,0,8">
+                                <CheckBox IsChecked="{Binding IsSelected}"
+                                          IsEnabled="{Binding DataContext.IsNotBusy, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <StackPanel Margin="4,0,0,0">
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                        <TextBlock FontSize="11"
+                                                   Opacity="0.65"
+                                                   Margin="0,2,0,0"
+                                                   Visibility="{Binding HasGoal, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <Run Text="Goal: "/>
+                                            <Run Text="{Binding GoalName, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </CheckBox>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding BusyStatus}"
+                           FontSize="12"
+                           Opacity="0.7"
+                           Margin="0,0,0,10"
+                           Visibility="{Binding HasBusyStatus, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                <TextBlock Text="{Binding ErrorMessage}"
+                           Foreground="Crimson"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10"
+                           Visibility="{Binding HasErrorMessage, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Skip"
+                            Command="{Binding SkipCommitmentsCommand}"
+                            Padding="14,6"
+                            Margin="0,0,8,0"/>
+                    <Button Content="Confirm"
+                            Command="{Binding ConfirmCommitmentsCommand}"
+                            Padding="18,6"/>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

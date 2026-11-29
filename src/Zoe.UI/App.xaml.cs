@@ -84,6 +84,7 @@ public partial class App : System.Windows.Application
                         QuitApplicationAsync));
                     services.AddSingleton<ITrayStatus>(provider => provider.GetRequiredService<TrayViewModel>());
                     services.AddSingleton<ITodayViewNavigator>(new WpfTodayViewNavigator(OpenTodayView));
+                    services.AddSingleton<IReflectionWindowService, WpfReflectionWindowService>();
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<ICommitmentLinkDialogService, WpfCommitmentLinkDialogService>();
                     services.AddSingleton<ISpanCorrectionDialogService, WpfSpanCorrectionDialogService>();

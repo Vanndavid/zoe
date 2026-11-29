@@ -9,6 +9,7 @@ using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Application.Services.ActivityRules;
 using Zoe.Application.Services.CheckIns;
+using Zoe.Application.Services.Reflections;
 using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
 using Zoe.Infrastructure.Persistence;
@@ -87,6 +88,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPromptResponseHandler, EveningCheckInResponseHandler>();
         services.AddScoped<IPromptResponseHandler, EveningNoneResponseHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, OneLineResponseHandler>());
+        services.TryAddScoped<ReflectionSessionWorkflow>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventHandler, EveningReflectionTrigger>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, ReflectionReadyResponseHandler>());
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();
@@ -95,6 +99,7 @@ public static class ServiceCollectionExtensions
         // Hosts with a system tray (the WPF app) register their own after this.
         services.AddSingleton<ITrayStatus, NullTrayStatus>();
         services.AddSingleton<ITodayViewNavigator, NullTodayViewNavigator>();
+        services.TryAddSingleton<IReflectionWindowService, NullReflectionWindowService>();
 
         return services;
     }

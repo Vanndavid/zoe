@@ -12,17 +12,20 @@ public sealed class InterventionDeliveryService : IInterventionDeliveryService
     private readonly INotificationService _notificationService;
     private readonly IEventBus _eventBus;
     private readonly ILogger<InterventionDeliveryService> _logger;
+    private readonly TimeProvider _timeProvider;
 
     public InterventionDeliveryService(
         ICoachService coachService,
         INotificationService notificationService,
         IEventBus eventBus,
-        ILogger<InterventionDeliveryService> logger)
+        ILogger<InterventionDeliveryService> logger,
+        TimeProvider? timeProvider = null)
     {
         _coachService = coachService;
         _notificationService = notificationService;
         _eventBus = eventBus;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Intervention?> EvaluateAndDeliverAsync(CancellationToken cancellationToken = default)
@@ -55,7 +58,8 @@ public sealed class InterventionDeliveryService : IInterventionDeliveryService
                     ["action"] = intervention.Action.ToString(),
                     ["message"] = intervention.Message,
                     ["delivered"] = delivered ? "true" : "false"
-                })),
+                }),
+                timestamp: _timeProvider.GetUtcNow()),
             cancellationToken);
 
         _logger.LogInformation(
@@ -71,6 +75,7 @@ public sealed class InterventionDeliveryService : IInterventionDeliveryService
             Message = intervention.Message,
             Evidence = intervention.Evidence,
             Confidence = intervention.Confidence,
+            CommitmentId = intervention.CommitmentId,
             WasDelivered = delivered
         };
     }

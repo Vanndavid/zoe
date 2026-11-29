@@ -16,5 +16,7 @@ public sealed class Intervention
 
     public double Confidence { get; init; }
 
+    public Guid? CommitmentId { get; init; }
+
     public bool WasDelivered { get; init; }
 }

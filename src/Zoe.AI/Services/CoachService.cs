@@ -102,10 +102,16 @@ public sealed class CoachService : ICoachService
         var today = LocalDay.Today(_clock);
         var goals = await _goalRepository.GetAllAsync(cancellationToken);
         var todayContext = await _coachingContextBuilder.ForDayAsync(today, cancellationToken);
-        var spans = await _spanService.GetSpansAsync(today, cancellationToken);
-        var latestSpan = spans.LastOrDefault();
-        var currentSpan = latestSpan is not null && latestSpan.End >= now ? latestSpan : null;
+        var currentSpan = context.CurrentSpan;
+        if (currentSpan is null)
+        {
+            var spans = await _spanService.GetSpansAsync(today, cancellationToken);
+            var latestSpan = spans.LastOrDefault();
+            currentSpan = latestSpan is not null && latestSpan.End >= now ? latestSpan : null;
+        }
+
         var memories = await _memoryService.GetRelevantMemoriesAsync(cancellationToken: cancellationToken);
+        var commitment = PromptBuilder.ResolveNudgeCommitment(decision, context, todayContext);
 
         var request = PromptBuilder.BuildNudgeRequest(
             settings,
@@ -115,17 +121,24 @@ public sealed class CoachService : ICoachService
             currentSpan,
             todayContext,
             memories,
-            _privacyFilter);
+            _privacyFilter,
+            commitment);
 
         var response = await _llmClient.CompleteAsync(request, cancellationToken);
+        var message = (response.IsFallback || string.IsNullOrWhiteSpace(response.Text)) && commitment is not null
+            ? PromptBuilder.BuildNudgeFallback(commitment, currentSpan, context, _privacyFilter)
+            : response.Text;
 
         // Delivery (and recording it) is the caller's job — see IInterventionDeliveryService.
         var intervention = new Intervention
         {
+            Id = decision.Id,
+            CreatedAt = decision.CreatedAt,
             Action = decision.Action,
-            Message = response.Text,
+            Message = message,
             Evidence = decision.Evidence,
             Confidence = decision.Confidence,
+            CommitmentId = decision.CommitmentId ?? commitment?.Id,
             WasDelivered = false
         };
 

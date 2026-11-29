@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using Zoe.AI.Interfaces;
 using Zoe.Application.Interfaces;
-using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 
@@ -144,101 +143,6 @@ public static partial class PromptBuilder
         return new LlmRequest(
             Job: LlmJob.WeeklyReview,
             Effort: LlmEffort.High,
-            StablePrefix: BuildStablePrefix(settings, goals),
-            Prompt: builder.ToString().TrimEnd('\n'));
-    }
-
-    public static LlmRequest BuildNudgeRequest(
-        UserSettings settings,
-        IReadOnlyList<Goal> goals,
-        Intervention decision,
-        Context context,
-        ActivitySpan? currentSpan,
-        CoachingContext? todayContext = null,
-        IReadOnlyList<Memory>? memories = null,
-        IPrivacyFilter? privacyFilter = null)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(goals);
-        ArgumentNullException.ThrowIfNull(decision);
-        ArgumentNullException.ThrowIfNull(context);
-
-        var filter = privacyFilter ?? PrivacyFilter.CreateDefault();
-        var builder = new StringBuilder();
-
-        AppendLine(builder, "Current activity:");
-        if (currentSpan is not null)
-        {
-            if (currentSpan.Kind == SpanKind.Idle)
-            {
-                AppendLine(builder, $"- Current span: Idle ({FormatMinutes(currentSpan.Duration)})");
-            }
-            else
-            {
-                var described = filter.Describe(currentSpan.Application ?? string.Empty, currentSpan.WindowTitle);
-                var label = string.IsNullOrWhiteSpace(described) ? "Unknown" : described;
-                var category = ActivityCategories.Of(currentSpan);
-                AppendLine(builder, $"- Current span: {label} ({FormatMinutes(currentSpan.Duration)}, category: {category})");
-            }
-        }
-        else
-        {
-            AppendLine(builder, $"- Current activity: {DescribeContextActivity(context, filter)}");
-        }
-
-        AppendLine(builder, $"- Action: {decision.Action}");
-        AppendLine(builder, $"- Focus: {context.FocusLevel}");
-        AppendLine(builder, string.Format(CultureInfo.InvariantCulture, "- Goal alignment: {0:F0}%", context.GoalAlignmentPercent));
-        AppendLine(builder, $"- Risk: {context.RiskLevel}");
-        AppendLine(builder, $"- State: {context.EstimatedState}");
-
-        var rawEvidence = decision.Evidence.Count > 0 ? decision.Evidence : context.Evidence;
-        var filteredEvidence = FilterEvidence(context, rawEvidence, filter).ToList();
-        if (filteredEvidence.Count > 0)
-        {
-            AppendLine(builder);
-            AppendLine(builder, "Evidence:");
-            foreach (var item in filteredEvidence)
-            {
-                AppendLine(builder, $"- {item}");
-            }
-        }
-
-        if (todayContext is not null)
-        {
-            if (todayContext.Commitments.Count > 0)
-            {
-                AppendLine(builder);
-                AppendCommitmentsSection(builder, todayContext.Commitments, includeDate: false, trailingBlankLine: false);
-            }
-
-            if (todayContext.Goals.Count > 0)
-            {
-                AppendLine(builder);
-                AppendGoalsSection(builder, todayContext.Goals, trailingBlankLine: false);
-            }
-        }
-
-        if (memories is { Count: > 0 })
-        {
-            AppendLine(builder);
-            AppendLine(builder, "Relevant memories:");
-            foreach (var memory in memories)
-            {
-                AppendLine(builder, $"- [{memory.Category}] {NormalizeSingleLine(memory.Summary)}");
-            }
-        }
-
-        AppendLine(builder);
-        AppendLine(builder, "Task:");
-        AppendLine(
-            builder,
-            "Write a brief, evidence-based nudge (2-3 sentences). " +
-            "Reference the current span and today's commitments or goals plainly, without shaming, and suggest one concrete next step.");
-
-        return new LlmRequest(
-            Job: LlmJob.Nudge,
-            Effort: LlmEffort.Low,
             StablePrefix: BuildStablePrefix(settings, goals),
             Prompt: builder.ToString().TrimEnd('\n'));
     }
@@ -418,75 +322,6 @@ public static partial class PromptBuilder
         return totalMinutes <= 0
             ? "<1m"
             : string.Format(CultureInfo.InvariantCulture, "{0}m", totalMinutes);
-    }
-
-    private static string DescribeContextActivity(Context context, IPrivacyFilter filter)
-    {
-        if (string.Equals(context.CurrentActivity, "Idle", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Idle";
-        }
-
-        var app = context.ActiveApplication ?? context.CurrentActivity;
-        if (filter.IsExcluded(app, context.ActiveWindowTitle))
-        {
-            return PrivacyFilter.PrivatePlaceholder;
-        }
-
-        return string.IsNullOrWhiteSpace(context.CurrentActivity)
-            ? filter.Describe(app, context.ActiveWindowTitle)
-            : filter.Describe(context.CurrentActivity, context.ActiveWindowTitle);
-    }
-
-    private static IEnumerable<string> FilterEvidence(
-        Context context,
-        IReadOnlyList<string> evidence,
-        IPrivacyFilter filter)
-    {
-        var activeIsExcluded =
-            (context.ActiveApplication is not null || !string.IsNullOrWhiteSpace(context.ActiveWindowTitle)) &&
-            filter.IsExcluded(context.ActiveApplication ?? context.CurrentActivity, context.ActiveWindowTitle);
-
-        foreach (var item in evidence)
-        {
-            if (TryReplacePrefixedValue(item, "Active window: ", out var windowValue))
-            {
-                yield return activeIsExcluded
-                    ? $"Active window: {PrivacyFilter.PrivatePlaceholder}"
-                    : $"Active window: {filter.Describe(string.Empty, windowValue)}";
-                continue;
-            }
-
-            if (TryReplacePrefixedValue(item, "Active application: ", out var appValue))
-            {
-                yield return activeIsExcluded
-                    ? $"Active application: {PrivacyFilter.PrivatePlaceholder}"
-                    : $"Active application: {filter.Describe(appValue, null)}";
-                continue;
-            }
-
-            if (TryReplacePrefixedValue(item, "Window title: ", out var titleValue))
-            {
-                yield return activeIsExcluded
-                    ? $"Window title: {PrivacyFilter.PrivatePlaceholder}"
-                    : $"Window title: {filter.Describe(string.Empty, titleValue)}";
-                continue;
-            }
-
-            yield return item;
-        }
-    }
-
-    private static bool TryReplacePrefixedValue(string line, string prefix, out string value)
-    {
-        if (line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            value = line[prefix.Length..];
-            return true;
-        }
-
-        value = string.Empty;
-        return false;
     }
 
     private static void AppendLine(StringBuilder builder, string? text = null)

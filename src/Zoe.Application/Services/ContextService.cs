@@ -9,20 +9,24 @@ public sealed class ContextService : IContextService
 {
     private static readonly TimeSpan HighFocusThreshold = TimeSpan.FromMinutes(20);
     private static readonly TimeSpan RecentDistractionWindow = TimeSpan.FromHours(2);
+    private static readonly TimeSpan RecentActivityWindow = TimeSpan.FromMinutes(15);
 
     private readonly ISpanService _spanService;
     private readonly IGoalRepository _goalRepository;
+    private readonly ICommitmentRepository? _commitmentRepository;
     private readonly IPrivacyFilter _privacyFilter;
     private readonly TimeProvider _clock;
 
     public ContextService(
         ISpanService spanService,
         IGoalRepository goalRepository,
+        ICommitmentRepository? commitmentRepository = null,
         IPrivacyFilter? privacyFilter = null,
         TimeProvider? clock = null)
     {
         _spanService = spanService;
         _goalRepository = goalRepository;
+        _commitmentRepository = commitmentRepository;
         _privacyFilter = privacyFilter ?? PrivacyFilter.CreateDefault();
         _clock = clock ?? TimeProvider.System;
     }
@@ -41,6 +45,12 @@ public sealed class ContextService : IContextService
         var goals = await _goalRepository.GetAllAsync(cancellationToken);
         var activeGoals = goals.Where(goal => goal.IsActive).ToList();
 
+        var todayOpenCommitments = _commitmentRepository is not null
+            ? (await _commitmentRepository.GetForDateAsync(today, cancellationToken))
+                .Where(commitment => commitment.Status == CommitmentStatus.Open)
+                .ToList()
+            : [];
+
         var latestSpan = spans.LastOrDefault();
         var liveSpan = latestSpan is not null && latestSpan.End >= now ? latestSpan : null;
 
@@ -57,6 +67,7 @@ public sealed class ContextService : IContextService
         var state = isIdle ? "Idle" : focusLevel == "High" ? "Deep Work" : "Active";
 
         var lastDistraction = FindLastDistractionTime(spans, lookbackStart, now);
+        var recentAlignedShare = CalculateRecentAlignedShare(spans, todayOpenCommitments, today, lookbackStart, now);
         var evidence = BuildEvidence(activeApp, windowTitle, activeGoals, lastDistraction);
         var currentActivity = isIdle
             ? "Idle"
@@ -78,6 +89,9 @@ public sealed class ContextService : IContextService
             ActiveWindowTitle = windowTitle,
             ActiveCategory = category,
             TimeSinceLastDistraction = lastDistraction,
+            TodayOpenCommitments = todayOpenCommitments,
+            CurrentSpan = liveSpan,
+            RecentAlignedShare = recentAlignedShare,
             Evidence = evidence
         };
     }
@@ -146,6 +160,60 @@ public sealed class ContextService : IContextService
         var elapsed = now - lastDistraction.End;
         return elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
     }
+
+    private static double CalculateRecentAlignedShare(
+        IReadOnlyList<ActivitySpan> spans,
+        IReadOnlyList<Commitment> todayOpenCommitments,
+        DateOnly today,
+        DateTimeOffset lookbackStart,
+        DateTimeOffset now)
+    {
+        var commitmentGoalIds = todayOpenCommitments
+            .Where(commitment => commitment.GoalId.HasValue)
+            .Select(commitment => commitment.GoalId!.Value)
+            .ToList();
+
+        var remaining = RecentActivityWindow;
+        var unaligned = TimeSpan.Zero;
+
+        for (var i = spans.Count - 1; i >= 0 && remaining > TimeSpan.Zero; i--)
+        {
+            var span = spans[i];
+            if (span.Kind != SpanKind.Active)
+            {
+                continue;
+            }
+
+            if (span.LocalDate != today && span.End < lookbackStart)
+            {
+                continue;
+            }
+
+            var end = span.End > now ? now : span.End;
+            if (end <= span.Start)
+            {
+                continue;
+            }
+
+            var duration = end - span.Start;
+            var take = duration < remaining ? duration : remaining;
+            remaining -= take;
+
+            if (!IsAlignedForCommitments(span, commitmentGoalIds))
+            {
+                unaligned += take;
+            }
+        }
+
+        var alignedShare = 1.0 - (unaligned.TotalSeconds / RecentActivityWindow.TotalSeconds);
+        return Math.Clamp(alignedShare, 0.0, 1.0);
+    }
+
+    private static bool IsAlignedForCommitments(
+        ActivitySpan span,
+        IReadOnlyList<Guid> commitmentGoalIds) =>
+        ActivityCategories.IsAligned(ActivityCategories.Of(span)) ||
+        (span.GoalId is { } goalId && commitmentGoalIds.Contains(goalId));
 
     private IReadOnlyList<string> BuildEvidence(
         string? activeApp,

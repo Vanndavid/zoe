@@ -18,13 +18,16 @@ public class InterventionDeliveryServiceTests
     {
         var notifier = new FakeNotificationService();
         var eventBus = new CapturingEventBus();
-        var service = CreateService(new FakeCoachService(SampleIntervention()), notifier, eventBus);
+        var commitmentId = Guid.NewGuid();
+        var service = CreateService(new FakeCoachService(SampleIntervention(commitmentId)), notifier, eventBus);
 
         var result = await service.EvaluateAndDeliverAsync();
 
         Assert.NotNull(result);
         Assert.True(result.WasDelivered);
+        Assert.Equal(commitmentId, result.CommitmentId);
         Assert.Single(notifier.Shown);
+        Assert.Equal(commitmentId, notifier.Shown[0].CommitmentId);
         var recorded = Assert.Single(eventBus.Published);
         Assert.Equal(EventType.InterventionTriggered, recorded.Type);
         Assert.Equal("true", recorded.Payload.Get("delivered"));
@@ -66,12 +69,13 @@ public class InterventionDeliveryServiceTests
         IEventBus eventBus) =>
         new(coach, notifier, eventBus, NullLogger<InterventionDeliveryService>.Instance);
 
-    private static Intervention SampleIntervention() => new()
+    private static Intervention SampleIntervention(Guid? commitmentId = null) => new()
     {
         Action = InterventionAction.Warn,
         Message = "Back to the login system?",
         Evidence = ["Distraction app active: chrome"],
-        Confidence = 0.7
+        Confidence = 0.7,
+        CommitmentId = commitmentId
     };
 }
 

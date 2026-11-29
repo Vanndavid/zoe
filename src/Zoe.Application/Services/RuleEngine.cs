@@ -1,3 +1,4 @@
+using System.Globalization;
 using Zoe.Application.Interfaces;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
@@ -6,6 +7,10 @@ namespace Zoe.Application.Services;
 
 public sealed class RuleEngine : IRuleEngine
 {
+    private const double DriftWindowMinutes = 15.0;
+    private const double DriftThresholdMinutes = 10.0;
+    private const double DriftToleranceMinutes = 1e-6;
+
     private readonly TimeProvider _timeProvider;
 
     public RuleEngine(TimeProvider? timeProvider = null)
@@ -20,25 +25,28 @@ public sealed class RuleEngine : IRuleEngine
         var evidence = new List<string>(context.Evidence);
         var suppress = false;
 
-        if (context.ActiveCategory == ActivityCategory.Distraction)
-        {
-            distractionScore += 40;
-            triggeredRules.Add("DistractionActivity");
-            evidence.Add($"Distracting activity: {context.CurrentActivity}");
-        }
+        var withinWorkHours = IsWithinWorkHours(context.GeneratedAt, settings);
+        var openCommitment = context.TodayOpenCommitments
+            .FirstOrDefault(commitment => commitment.Status == CommitmentStatus.Open);
 
-        if (context.GoalAlignmentPercent < 50)
+        if (openCommitment is not null && withinWorkHours)
         {
-            distractionScore += 30;
-            triggeredRules.Add("LowGoalAlignment");
-            evidence.Add($"Goal alignment below 50%: {context.GoalAlignmentPercent:F0}%");
-        }
+            var driftedMinutes = (1.0 - Math.Clamp(context.RecentAlignedShare, 0.0, 1.0)) * DriftWindowMinutes;
+            if (driftedMinutes >= DriftThresholdMinutes - DriftToleranceMinutes)
+            {
+                distractionScore += 50;
+                triggeredRules.Add("DriftFromCommitment");
+                evidence.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Drifted from today's commitment for {0:F0} of the last 15 active minutes",
+                    driftedMinutes));
 
-        if (context.TimeSinceLastDistraction is { TotalMinutes: < 15 })
-        {
-            distractionScore += 20;
-            triggeredRules.Add("RecentDistraction");
-            evidence.Add("Distraction within last 15 minutes");
+                if (IsCurrentSpanDistraction(context))
+                {
+                    distractionScore += 20;
+                    evidence.Add($"Distracting activity: {context.CurrentActivity}");
+                }
+            }
         }
 
         if (context.FocusLevel == "High" && context.RiskLevel == "Low")
@@ -55,7 +63,7 @@ public sealed class RuleEngine : IRuleEngine
             evidence.Add("User is idle — nobody to coach");
         }
 
-        if (!IsWithinWorkHours(context.GeneratedAt, settings))
+        if (!withinWorkHours)
         {
             suppress = true;
             triggeredRules.Add("OutsideWorkHours");
@@ -82,6 +90,17 @@ public sealed class RuleEngine : IRuleEngine
             TriggeredRules = triggeredRules,
             Evidence = evidence
         };
+    }
+
+    private static bool IsCurrentSpanDistraction(Context context)
+    {
+        if (context.CurrentSpan is { } span)
+        {
+            return span.Kind == SpanKind.Active &&
+                   ActivityCategories.Of(span) == ActivityCategory.Distraction;
+        }
+
+        return context.ActiveCategory == ActivityCategory.Distraction;
     }
 
     private bool IsWithinWorkHours(DateTimeOffset at, UserSettings settings)

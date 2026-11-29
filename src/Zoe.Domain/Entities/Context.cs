@@ -27,5 +27,11 @@ public sealed class Context
 
     public TimeSpan? TimeSinceLastDistraction { get; init; }
 
+    public IReadOnlyList<Commitment> TodayOpenCommitments { get; init; } = [];
+
+    public ActivitySpan? CurrentSpan { get; init; }
+
+    public double RecentAlignedShare { get; init; }
+
     public IReadOnlyList<string> Evidence { get; init; } = [];
 }

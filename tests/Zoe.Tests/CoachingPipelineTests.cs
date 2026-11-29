@@ -1,7 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Zoe.AI.DependencyInjection;
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services;
+using Zoe.Application.Time;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 using Zoe.Domain.ValueObjects;
@@ -16,11 +19,17 @@ namespace Zoe.Tests;
 public class CoachingPipelineTests : IAsyncLifetime
 {
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"zoe-pipeline-{Guid.NewGuid():N}.db");
+    private readonly TimeZoneInfo _zone = LocalDayTests.CreateDstZone();
+    private readonly DateOnly _today = new(2026, 6, 15);
+    private readonly FakeTimeProvider _clock = new();
     private readonly FakeNotificationService _notifier = new();
     private ServiceProvider _serviceProvider = null!;
 
     public async Task InitializeAsync()
     {
+        _clock.SetLocalTimeZone(_zone);
+        _clock.SetUtcNow(LocalDay.At(_today, new TimeOnly(11, 0), _zone));
+
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -30,6 +39,7 @@ public class CoachingPipelineTests : IAsyncLifetime
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddZoeInfrastructure(configuration);
         services.AddZoeAi();
         services.AddSingleton<INotificationService>(_notifier);
@@ -37,11 +47,10 @@ public class CoachingPipelineTests : IAsyncLifetime
         _serviceProvider = services.BuildServiceProvider();
         await _serviceProvider.MigrateZoeDatabaseAsync();
 
-        // All-day work hours so the result does not depend on when the test runs.
         await _serviceProvider.GetRequiredService<ISettingsRepository>().SaveAsync(new UserSettings
         {
-            WorkDayStart = TimeOnly.MinValue,
-            WorkDayEnd = TimeOnly.MaxValue,
+            WorkDayStart = new TimeOnly(9, 0),
+            WorkDayEnd = new TimeOnly(17, 0),
             InterventionCooldownMinutes = 15
         });
     }
@@ -53,7 +62,7 @@ public class CoachingPipelineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DistractionIsDeliveredOnceThenCoolsDown()
+    public async Task DistractionWithoutOpenCommitment_DoesNotNudge()
     {
         var eventBus = _serviceProvider.GetRequiredService<IEventBus>();
         await eventBus.PublishAsync(ActivityEvent.Create(
@@ -64,14 +73,38 @@ public class CoachingPipelineTests : IAsyncLifetime
                 ["application"] = "chrome",
                 ["windowTitle"] = "Reddit - procrastination"
             }),
-            timestamp: DateTimeOffset.UtcNow.AddMinutes(-1)));
+            timestamp: _clock.GetUtcNow().AddMinutes(-15)));
+
+        var intervention = await EvaluateInFreshScopeAsync();
+
+        Assert.Null(intervention);
+        Assert.Empty(_notifier.Shown);
+    }
+
+    [Fact]
+    public async Task DistractionIsDeliveredOnceThenCoolsDown()
+    {
+        var commitment = await SeedTodayCommitmentAsync("Ship the login refactor");
+        var eventBus = _serviceProvider.GetRequiredService<IEventBus>();
+        await eventBus.PublishAsync(ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = "chrome",
+                ["windowTitle"] = "Reddit - procrastination"
+            }),
+            timestamp: _clock.GetUtcNow().AddMinutes(-12)));
 
         var first = await EvaluateInFreshScopeAsync();
         var second = await EvaluateInFreshScopeAsync();
 
         Assert.NotNull(first);
         Assert.True(first.WasDelivered);
-        Assert.False(string.IsNullOrWhiteSpace(first.Message));
+        Assert.Equal(commitment.Id, first.CommitmentId);
+        Assert.Equal(
+            "You said: \u201CShip the login refactor\u201D. The last 15 minutes went to chrome — Reddit - procrastination. Back to it?",
+            first.Message);
         Assert.Null(second);
         Assert.Single(_notifier.Shown);
 
@@ -84,6 +117,7 @@ public class CoachingPipelineTests : IAsyncLifetime
     [Fact]
     public async Task SettingsChangesApplyImmediatelyOnNextEvaluation()
     {
+        await SeedTodayCommitmentAsync("Finish database cleanup");
         var eventBus = _serviceProvider.GetRequiredService<IEventBus>();
         await eventBus.PublishAsync(ActivityEvent.Create(
             EventType.WindowChanged,
@@ -93,15 +127,15 @@ public class CoachingPipelineTests : IAsyncLifetime
                 ["application"] = "chrome",
                 ["windowTitle"] = "Reddit - procrastination"
             }),
-            timestamp: DateTimeOffset.UtcNow.AddMinutes(-1)));
+            timestamp: _clock.GetUtcNow().AddMinutes(-12)));
 
         var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
         var current = (await settingsRepo.GetAsync())!;
 
         // Enable quiet hours covering the entire day; the very next evaluation must suppress.
-        await settingsRepo.SaveAsync(Zoe.Application.Services.UserSettingsEditor.Apply(
+        await settingsRepo.SaveAsync(UserSettingsEditor.Apply(
             current,
-            new Zoe.Application.Services.SettingsEdits
+            new SettingsEdits
             {
                 QuietHoursStart = TimeOnly.MinValue,
                 QuietHoursEnd = TimeOnly.MaxValue
@@ -113,14 +147,58 @@ public class CoachingPipelineTests : IAsyncLifetime
 
         // Clear quiet hours; the very next evaluation must now deliver without any restart.
         var afterQuiet = (await settingsRepo.GetAsync())!;
-        await settingsRepo.SaveAsync(Zoe.Application.Services.UserSettingsEditor.Apply(
+        await settingsRepo.SaveAsync(UserSettingsEditor.Apply(
             afterQuiet,
-            new Zoe.Application.Services.SettingsEdits { ClearQuietHours = true }));
+            new SettingsEdits { ClearQuietHours = true }));
 
         var delivered = await EvaluateInFreshScopeAsync();
         Assert.NotNull(delivered);
         Assert.True(delivered.WasDelivered);
         Assert.Single(_notifier.Shown);
+    }
+
+    [Fact]
+    public async Task WorkInAlignedCategoryForAnotherGoal_DoesNotNudge()
+    {
+        var goalA = new Goal { Name = "Write documentation", Priority = 1 };
+        var goalB = new Goal { Name = "Refactor parser", Priority = 2 };
+        var goalRepo = _serviceProvider.GetRequiredService<IGoalRepository>();
+        await goalRepo.AddAsync(goalA);
+        await goalRepo.AddAsync(goalB);
+
+        var ruleService = _serviceProvider.GetRequiredService<IActivityRuleService>();
+        await ruleService.AddAsync("Code", null, ActivityCategory.Work, goalB.Id);
+        await ruleService.WhenRelabelledAsync();
+
+        await SeedTodayCommitmentAsync("Draft user guide", goalA.Id);
+
+        var eventBus = _serviceProvider.GetRequiredService<IEventBus>();
+        await eventBus.PublishAsync(ActivityEvent.Create(
+            EventType.WindowChanged,
+            "WindowMonitor",
+            EventPayload.FromDictionary(new Dictionary<string, string>
+            {
+                ["application"] = "Code",
+                ["windowTitle"] = "Parser.cs"
+            }),
+            timestamp: _clock.GetUtcNow().AddMinutes(-15)));
+
+        var intervention = await EvaluateInFreshScopeAsync();
+
+        Assert.Null(intervention);
+        Assert.Empty(_notifier.Shown);
+    }
+
+    private async Task<Commitment> SeedTodayCommitmentAsync(string text, Guid? goalId = null)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var commitments = scope.ServiceProvider.GetRequiredService<ICommitmentService>();
+        return await commitments.CreateAsync(
+            text,
+            _today,
+            LocalDay.At(_today, new TimeOnly(17, 0), _zone),
+            CommitmentSource.MorningCheckIn,
+            goalId);
     }
 
     private async Task<Intervention?> EvaluateInFreshScopeAsync()

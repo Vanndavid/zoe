@@ -34,6 +34,7 @@ public class ContextServiceTests : IAsyncLifetime
         services.AddActivityClassifierForTests();
         services.AddScoped<ISpanService, SpanService>();
         services.AddSingleton<IGoalRepository, SqliteGoalRepository>();
+        services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
         services.AddScoped<IContextService, ContextService>();
 
         _serviceProvider = services.BuildServiceProvider();
@@ -200,61 +201,126 @@ public class ContextServiceTests : IAsyncLifetime
 public class RuleEngineTests
 {
     [Fact]
-    public void Evaluate_DistractionActivity_FiresWhenTheCurrentSpanIsADistraction()
+    public void Evaluate_WithoutOpenCommitment_ScoreStaysZeroEvenOnDistraction()
     {
-        var engine = new RuleEngine();
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
         var context = new Context
         {
+            GeneratedAt = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(10, 30), zone),
             CurrentActivity = "Steam",
             ActiveApplication = "Steam",
             ActiveCategory = ActivityCategory.Distraction,
+            CurrentSpan = new ActivitySpan
+            {
+                Kind = SpanKind.Active,
+                Application = "Steam",
+                Category = nameof(ActivityCategory.Distraction)
+            },
             GoalAlignmentPercent = 30,
             FocusLevel = "Low",
             RiskLevel = "High",
+            TimeSinceLastDistraction = TimeSpan.Zero,
+            RecentAlignedShare = 0.0,
+            TodayOpenCommitments = [],
             Evidence = ["Active application: Steam"]
         };
 
         var result = engine.Evaluate(context, new UserSettings());
 
-        Assert.True(result.DistractionScore >= 40);
-        Assert.Contains("DistractionActivity", result.TriggeredRules);
-        Assert.Contains("Distracting activity: Steam", result.Evidence);
-    }
-
-    [Theory]
-    [InlineData(ActivityCategory.Work)]
-    [InlineData(ActivityCategory.Leisure)]
-    [InlineData(ActivityCategory.Unclassified)]
-    public void Evaluate_DistractionActivity_DoesNotFireForOtherCategories(ActivityCategory category)
-    {
-        var engine = new RuleEngine();
-        var context = new Context
-        {
-            ActiveApplication = "chrome",
-            ActiveCategory = category,
-            GoalAlignmentPercent = 60,
-            Evidence = []
-        };
-
-        var result = engine.Evaluate(context, new UserSettings());
-
+        Assert.Equal(0, result.DistractionScore);
+        Assert.DoesNotContain("DriftFromCommitment", result.TriggeredRules);
         Assert.DoesNotContain("DistractionActivity", result.TriggeredRules);
+        Assert.DoesNotContain("LowGoalAlignment", result.TriggeredRules);
     }
 
     [Fact]
-    public void Evaluate_DistractionActivity_UsesThePrivacyFilteredActivityInEvidence()
+    public void Evaluate_DriftFromCommitment_Scores50ForNonDistractionAnd70ForDistraction()
     {
-        var engine = new RuleEngine();
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
+        var at = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(10, 30), zone);
+        var commitment = SampleCommitment();
+
+        var leisureDrift = engine.Evaluate(new Context
+        {
+            GeneratedAt = at,
+            CurrentActivity = "Spotify",
+            ActiveApplication = "Spotify",
+            ActiveCategory = ActivityCategory.Leisure,
+            CurrentSpan = new ActivitySpan
+            {
+                Kind = SpanKind.Active,
+                Application = "Spotify",
+                Category = nameof(ActivityCategory.Leisure)
+            },
+            TodayOpenCommitments = [commitment],
+            RecentAlignedShare = 5.0 / 15.0,
+            FocusLevel = "Low",
+            RiskLevel = "High",
+            EstimatedState = "Active"
+        }, new UserSettings());
+
+        Assert.Equal(50, leisureDrift.DistractionScore);
+        Assert.False(leisureDrift.ShouldSuppressIntervention);
+        Assert.Contains("DriftFromCommitment", leisureDrift.TriggeredRules);
+
+        var distractionDrift = engine.Evaluate(new Context
+        {
+            GeneratedAt = at,
+            CurrentActivity = "Steam",
+            ActiveApplication = "Steam",
+            ActiveCategory = ActivityCategory.Distraction,
+            CurrentSpan = new ActivitySpan
+            {
+                Kind = SpanKind.Active,
+                Application = "Steam",
+                Category = nameof(ActivityCategory.Distraction)
+            },
+            TodayOpenCommitments = [commitment],
+            RecentAlignedShare = 5.0 / 15.0,
+            FocusLevel = "Low",
+            RiskLevel = "High",
+            EstimatedState = "Active"
+        }, new UserSettings());
+
+        Assert.Equal(70, distractionDrift.DistractionScore);
+        Assert.False(distractionDrift.ShouldSuppressIntervention);
+        Assert.Contains("DriftFromCommitment", distractionDrift.TriggeredRules);
+        Assert.Contains("Distracting activity: Steam", distractionDrift.Evidence);
+    }
+
+    [Fact]
+    public void Evaluate_DriftFromCommitment_UsesThePrivacyFilteredActivityInEvidence()
+    {
+        var zone = LocalDayTests.CreateDstZone();
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(zone);
+        var engine = new RuleEngine(clock);
         var context = new Context
         {
-            CurrentActivity = "(private)",
+            GeneratedAt = LocalDay.At(new DateOnly(2026, 6, 15), new TimeOnly(10, 30), zone),
+            CurrentActivity = PrivacyFilter.PrivatePlaceholder,
             ActiveApplication = "SecretApp",
             ActiveCategory = ActivityCategory.Distraction,
+            CurrentSpan = new ActivitySpan
+            {
+                Kind = SpanKind.Active,
+                Application = "SecretApp",
+                Category = nameof(ActivityCategory.Distraction)
+            },
+            TodayOpenCommitments = [SampleCommitment()],
+            RecentAlignedShare = 0.0,
             Evidence = []
         };
 
         var result = engine.Evaluate(context, new UserSettings());
 
+        Assert.Contains("DriftFromCommitment", result.TriggeredRules);
         Assert.DoesNotContain(result.Evidence, line => line.Contains("SecretApp", StringComparison.Ordinal));
     }
 
@@ -406,13 +472,33 @@ public class RuleEngineTests
         Assert.DoesNotContain("QuietHours", result.TriggeredRules);
     }
 
+    private static Commitment SampleCommitment() => new()
+    {
+        Text = "Finish the API integration",
+        LocalDate = new DateOnly(2026, 6, 15),
+        DueAt = new DateTimeOffset(2026, 6, 15, 17, 0, 0, TimeSpan.Zero),
+        Source = CommitmentSource.MorningCheckIn,
+        Status = CommitmentStatus.Open
+    };
+
     private static DateTimeOffset AtLocalTime(int hour, int minute) =>
         new(DateTime.Today.AddHours(hour).AddMinutes(minute));
 
     private static Context DistractedAt(DateTimeOffset generatedAt) => new()
     {
         GeneratedAt = generatedAt,
+        CurrentActivity = "chrome",
         ActiveApplication = "chrome",
+        ActiveCategory = ActivityCategory.Distraction,
+        CurrentSpan = new ActivitySpan
+        {
+            Kind = SpanKind.Active,
+            Application = "chrome",
+            WindowTitle = "Reddit",
+            Category = nameof(ActivityCategory.Distraction)
+        },
+        TodayOpenCommitments = [SampleCommitment()],
+        RecentAlignedShare = 0.0,
         GoalAlignmentPercent = 30,
         FocusLevel = "Low",
         RiskLevel = "High",
@@ -534,6 +620,37 @@ public class DecisionEngineTests : IAsyncLifetime
             });
 
         Assert.Equal(expectIntervention, decision is not null);
+    }
+
+    [Fact]
+    public async Task DecideAsync_CarriesOpenCommitmentIdOnIntervention()
+    {
+        var now = new DateTimeOffset(2026, 6, 15, 14, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+        var commitment = new Commitment
+        {
+            Text = "Draft the architecture doc",
+            LocalDate = new DateOnly(2026, 6, 15),
+            DueAt = now.AddHours(4),
+            Status = CommitmentStatus.Open
+        };
+
+        using var scope = _serviceProvider.CreateScope();
+        var decisionEngine = new DecisionEngine(scope.ServiceProvider.GetRequiredService<IEventStore>(), clock);
+
+        var decision = await decisionEngine.DecideAsync(
+            new Context
+            {
+                ActiveApplication = "chrome",
+                TodayOpenCommitments = [commitment],
+                RecentAlignedShare = 0.0
+            },
+            new RuleEvaluationResult { DistractionScore = 70, TriggeredRules = ["DriftFromCommitment"] },
+            new UserSettings { InterventionCooldownMinutes = 15 });
+
+        Assert.NotNull(decision);
+        Assert.Equal(commitment.Id, decision.CommitmentId);
+        Assert.Equal(InterventionAction.Warn, decision.Action);
     }
 }
 

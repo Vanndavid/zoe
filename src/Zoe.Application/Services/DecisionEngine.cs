@@ -54,13 +54,17 @@ public sealed class DecisionEngine : IDecisionEngine
         }
 
         var message = BuildMessage(action, context);
+        var openCommitment = context.TodayOpenCommitments
+            .FirstOrDefault(commitment => commitment.Status == CommitmentStatus.Open);
 
         return new Intervention
         {
+            CreatedAt = now,
             Action = action,
             Message = message,
             Evidence = ruleResult.Evidence,
             Confidence = Math.Min(ruleResult.DistractionScore / 100.0, 1.0),
+            CommitmentId = openCommitment?.Id,
             WasDelivered = false
         };
     }

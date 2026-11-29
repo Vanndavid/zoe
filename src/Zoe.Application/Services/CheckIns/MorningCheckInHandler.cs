@@ -16,17 +16,20 @@ public sealed class MorningCheckInHandler : ICheckInHandler
     private readonly ISettingsRepository _settingsRepository;
     private readonly ICheckInDayService _checkInDays;
     private readonly IPromptService _prompts;
+    private readonly IMorningCheckInSummaryService? _summaryService;
 
     public MorningCheckInHandler(
         ICommitmentRepository commitments,
         ISettingsRepository settingsRepository,
         ICheckInDayService checkInDays,
-        IPromptService prompts)
+        IPromptService prompts,
+        IMorningCheckInSummaryService? summaryService = null)
     {
         _commitments = commitments;
         _settingsRepository = settingsRepository;
         _checkInDays = checkInDays;
         _prompts = prompts;
+        _summaryService = summaryService;
     }
 
     public CheckInKind Kind => CheckInKind.Morning;
@@ -56,15 +59,31 @@ public sealed class MorningCheckInHandler : ICheckInHandler
     public async Task<PromptRequest> BuildPromptAsync(DateOnly localDate, CancellationToken ct = default)
     {
         var settings = await _settingsRepository.GetAsync(ct) ?? new UserSettings();
-        var body = new List<string>();
+        IReadOnlyList<string>? claudeBody = null;
 
-        var outcomeLine = await BuildPreviousOutcomeLineAsync(settings, localDate, ct);
-        if (outcomeLine is not null)
+        if (_summaryService is not null &&
+            CheckInSchedule.PreviousCheckInDay(settings, localDate) is { } previousDay)
         {
-            body.Add(outcomeLine);
+            claudeBody = await _summaryService.BuildYesterdaySummaryAsync(previousDay, ct);
         }
 
-        body.Add("What's the one thing today?");
+        IReadOnlyList<string> body;
+        if (claudeBody is { Count: > 0 })
+        {
+            body = claudeBody;
+        }
+        else
+        {
+            var fixedBody = new List<string>();
+            var outcomeLine = await BuildPreviousOutcomeLineAsync(settings, localDate, ct);
+            if (outcomeLine is not null)
+            {
+                fixedBody.Add(outcomeLine);
+            }
+
+            fixedBody.Add("What's the one thing today?");
+            body = fixedBody;
+        }
 
         return new PromptRequest(
             Kind: CheckInPrompts.MorningKind,

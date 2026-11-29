@@ -43,6 +43,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMemoryRepository, SqliteMemoryRepository>();
         services.AddSingleton<IReflectionRepository, SqliteReflectionRepository>();
         services.AddSingleton<ICommitmentRepository, SqliteCommitmentRepository>();
+        services.AddSingleton<ICommitmentSuggestionRepository, SqliteCommitmentSuggestionRepository>();
         services.AddSingleton<ISpanRepository, SqliteSpanRepository>();
         services.AddSingleton<ISpanOverrideRepository, SqliteSpanOverrideRepository>();
         services.AddSingleton<IClassificationRuleRepository, SqliteClassificationRuleRepository>();
@@ -82,6 +83,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICheckInHandler, MorningCheckInHandler>();
         services.AddScoped<ICheckInHandler, EveningCheckInHandler>();
         services.AddScoped<IPromptResponseHandler, MorningCheckInResponseHandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, SuggestResponseHandler>());
         services.AddScoped<IPromptResponseHandler, EveningCheckInResponseHandler>();
         services.AddScoped<IPromptResponseHandler, EveningNoneResponseHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, OneLineResponseHandler>());

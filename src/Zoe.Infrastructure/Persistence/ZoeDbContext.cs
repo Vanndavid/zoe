@@ -27,6 +27,8 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<Commitment> Commitments => Set<Commitment>();
 
+    public DbSet<CommitmentSuggestion> CommitmentSuggestions => Set<CommitmentSuggestion>();
+
     public DbSet<ActivitySpan> ActivitySpans => Set<ActivitySpan>();
 
     public DbSet<PrivacyRule> PrivacyRules => Set<PrivacyRule>();
@@ -238,6 +240,15 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(item => item.Category).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(item => item.UpdatedAt).HasConversion(dateTimeOffsetConverter);
             entity.HasIndex(item => item.SpanStart);
+        });
+
+        modelBuilder.Entity<CommitmentSuggestion>(entity =>
+        {
+            entity.ToTable("CommitmentSuggestions");
+            entity.HasKey(item => item.CommitmentId);
+            entity.Property(item => item.Suggestion).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.IfThen).HasMaxLength(1000);
+            entity.Property(item => item.CreatedAt).HasConversion(dateTimeOffsetConverter);
         });
     }
 }

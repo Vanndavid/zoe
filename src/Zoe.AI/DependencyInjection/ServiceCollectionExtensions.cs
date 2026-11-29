@@ -42,6 +42,8 @@ public static class ServiceCollectionExtensions
             provider.GetService<IServiceScopeFactory>()));
         services.AddScoped<ICoachingContextBuilder, CoachingContextBuilder>();
         services.AddScoped<ICoachService, CoachService>();
+        services.AddScoped<IMorningCheckInSummaryService, MorningCheckInSummaryService>();
+        services.AddScoped<ICommitmentCheckService, CommitmentCheckService>();
         return services;
     }
 }

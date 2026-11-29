@@ -452,6 +452,13 @@ public class DataExportImportTests : IAsyncLifetime
             await services.GetRequiredService<IReflectionService>().SaveAsync(day, ReflectionKind.Evening, "Good, steady day.", prompt: "How was today?");
             var commitments = services.GetRequiredService<ICommitmentService>();
             var commitment = await commitments.CreateAsync("Practise for 20 minutes", day, _clock.GetUtcNow(), CommitmentSource.Manual, goal.Id);
+            await services.GetRequiredService<ICommitmentSuggestionRepository>().UpsertAsync(new CommitmentSuggestion
+            {
+                CommitmentId = commitment.Id,
+                Suggestion = "Complete one 20-minute speaking drill",
+                IfThen = "If I open email first, close it and start the timer.",
+                CreatedAt = _clock.GetUtcNow()
+            });
             await commitments.RecordOutcomeAsync(commitment.Id, CommitmentStatus.Kept, "Done");
             await services.GetRequiredService<IPrivacyRuleRepository>().AddAsync(new PrivacyRule
             {

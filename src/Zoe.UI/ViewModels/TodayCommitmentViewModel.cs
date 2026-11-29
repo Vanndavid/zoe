@@ -57,7 +57,24 @@ public sealed partial class TodayCommitmentViewModel : ObservableObject
     private string _heading = "Today";
 
     [ObservableProperty]
-    private bool _canCommit;
+    [NotifyPropertyChangedFor(nameof(ShowAddInput))]
+    [NotifyCanExecuteChangedFor(nameof(BeginAddCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CommitCommand))]
+    private bool _canAddMore = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAddInput))]
+    [NotifyPropertyChangedFor(nameof(CanCancelAdd))]
+    private bool _isAdding;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAddInput))]
+    [NotifyPropertyChangedFor(nameof(CanCancelAdd))]
+    private bool _hasItems;
+
+    public bool ShowAddInput => CanAddMore && (!HasItems || IsAdding);
+
+    public bool CanCancelAdd => HasItems && IsAdding;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CommitCommand))]
@@ -82,7 +99,13 @@ public sealed partial class TodayCommitmentViewModel : ObservableObject
                 Items.Add(TodayCommitmentItem.From(commitment, goalNames));
             }
 
-            CanCommit = !commitments.Any(commitment => CheckInPrompts.IsMorningCommitment(commitment, today));
+            HasItems = Items.Count > 0;
+            CanAddMore = CheckInSchedule.CanAddCommitment(Items.Count);
+            if (!CanAddMore)
+            {
+                IsAdding = false;
+            }
+
             if (Items.Count == 0 && string.IsNullOrEmpty(StatusText))
             {
                 StatusText = "No commitment yet. What's the one thing today?";
@@ -94,13 +117,35 @@ public sealed partial class TodayCommitmentViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasText))]
+    [RelayCommand(CanExecute = nameof(CanBeginAdd))]
+    private void BeginAdd()
+    {
+        IsAdding = true;
+    }
+
+    [RelayCommand]
+    private void CancelAdd()
+    {
+        IsAdding = false;
+        NewCommitmentText = string.Empty;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSubmitCommitment))]
     private async Task CommitAsync()
     {
         var text = NewCommitmentText.Trim();
         try
         {
             var today = LocalDay.Today(_clock);
+            var existing = await _commitments.GetForDateAsync(today);
+            if (!CheckInSchedule.CanAddCommitment(existing.Count))
+            {
+                IsAdding = false;
+                StatusText = $"Up to {CheckInSchedule.MaxCommitmentsPerDay} commitments a day.";
+                await LoadAsync();
+                return;
+            }
+
             var settings = await _settingsRepository.GetAsync() ?? new UserSettings();
             var dueAt = CheckInSchedule.ScheduledAt(settings, CheckInKind.Evening, today, _clock.LocalTimeZone);
 
@@ -109,6 +154,7 @@ public sealed partial class TodayCommitmentViewModel : ObservableObject
             await service.CreateAsync(text, today, dueAt, CommitmentSource.Manual);
 
             NewCommitmentText = string.Empty;
+            IsAdding = false;
             StatusText = $"Committed. Zoe will ask how it went at {settings.EveningCheckInTime:HH:mm}.";
             await LoadAsync();
             CommitmentsChanged?.Invoke();
@@ -166,7 +212,9 @@ public sealed partial class TodayCommitmentViewModel : ObservableObject
         }
     }
 
-    private bool HasText() => !string.IsNullOrWhiteSpace(NewCommitmentText);
+    private bool CanBeginAdd() => CanAddMore;
+
+    private bool CanSubmitCommitment() => CanAddMore && !string.IsNullOrWhiteSpace(NewCommitmentText);
 }
 
 public sealed record TodayCommitmentItem(
@@ -175,6 +223,8 @@ public sealed record TodayCommitmentItem(
     string Text,
     string GoalSummary,
     bool HasGoalSummary,
+    string IfThenSummary,
+    bool HasIfThenSummary,
     bool CanLink)
 {
     public static TodayCommitmentItem From(Commitment commitment, IReadOnlyDictionary<Guid, string> goalNames)
@@ -199,12 +249,18 @@ public sealed record TodayCommitmentItem(
                 : goalName;
         }
 
+        var ifThenSummary = string.IsNullOrWhiteSpace(commitment.IfThenPlan)
+            ? string.Empty
+            : $"If-then: {commitment.IfThenPlan.Trim()}";
+
         return new TodayCommitmentItem(
             commitment.Id,
             status,
             commitment.Text,
             goalSummary,
             !string.IsNullOrEmpty(goalSummary),
+            ifThenSummary,
+            !string.IsNullOrEmpty(ifThenSummary),
             commitment.Status == CommitmentStatus.Open);
     }
 }

@@ -169,6 +169,29 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.ToTable("Commitments", (string)null);
                 });
 
+            modelBuilder.Entity("Zoe.Domain.Entities.CommitmentSuggestion", b =>
+                {
+                    b.Property<Guid>("CommitmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IfThen")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Suggestion")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("CommitmentId");
+
+                    b.ToTable("CommitmentSuggestions", (string)null);
+                });
+
             modelBuilder.Entity("Zoe.Domain.Entities.Goal", b =>
                 {
                     b.Property<Guid>("Id")

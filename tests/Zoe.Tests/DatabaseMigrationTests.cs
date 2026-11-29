@@ -72,11 +72,13 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_AddMonthlyBudget", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddSpanOverrides", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCoachTone", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddCommitmentSuggestions", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
         Assert.Contains("Reflections", migratedTables);
         Assert.Contains("Commitments", migratedTables);
+        Assert.Contains("CommitmentSuggestions", migratedTables);
         Assert.Contains("ActivitySpans", migratedTables);
         Assert.Contains("PrivacyRules", migratedTables);
         Assert.Contains("OutboundLog", migratedTables);

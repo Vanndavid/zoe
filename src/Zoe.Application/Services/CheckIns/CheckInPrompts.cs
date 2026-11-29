@@ -10,12 +10,15 @@ namespace Zoe.Application.Services.CheckIns;
 public static class CheckInPrompts
 {
     public const string MorningKind = "checkin.morning";
+    public const string MorningSuggestKind = "checkin.morning.suggest";
     public const string EveningKind = "checkin.evening";
     public const string EveningNoneKind = "checkin.evening.none";
     public const string OneLineKind = "checkin.oneline";
 
     public const string CommitButton = "commit";
     public const string SkipButton = "skip";
+    public const string UseButton = "use";
+    public const string KeepButton = "keep";
     public const string KeptButton = "kept";
     public const string PartialButton = "partial";
     public const string MissedButton = "missed";

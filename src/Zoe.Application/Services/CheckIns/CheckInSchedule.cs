@@ -6,9 +6,13 @@ namespace Zoe.Application.Services.CheckIns;
 
 public static class CheckInSchedule
 {
+    public const int MaxCommitmentsPerDay = 3;
+
     private static readonly TimeOnly MorningDefaultDeadline = new(12, 0);
     private static readonly TimeOnly EveningDefaultDeadline = new(23, 0);
     private static readonly TimeSpan LateScheduleGracePeriod = TimeSpan.FromHours(3);
+
+    public static bool CanAddCommitment(int currentCount) => currentCount < MaxCommitmentsPerDay;
 
     public static bool IsCheckInDay(UserSettings settings, DateOnly date)
     {

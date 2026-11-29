@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Zoe.AI.Interfaces;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 
 namespace Zoe.AI.Prompts;
@@ -8,7 +9,13 @@ namespace Zoe.AI.Prompts;
 public sealed record WeekdayCapacity(
     DayOfWeek DayOfWeek,
     TimeSpan AverageActiveTime,
-    int SampleDays);
+    int SampleDays,
+    int MeetingCount = 0,
+    TimeSpan MeetingTime = default)
+{
+    public TimeSpan AvailableActiveTime =>
+        AverageActiveTime > MeetingTime ? AverageActiveTime - MeetingTime : TimeSpan.Zero;
+}
 
 public static partial class PromptBuilder
 {
@@ -54,7 +61,8 @@ public static partial class PromptBuilder
         IReadOnlyList<Goal> goals,
         Commitment commitment,
         IReadOnlyList<Commitment> otherCommitmentsToday,
-        WeekdayCapacity? capacity)
+        WeekdayCapacity? capacity,
+        DayMeetingSummary? meetings = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(goals);
@@ -108,6 +116,10 @@ public static partial class PromptBuilder
 
         AppendLine(builder);
 
+        var meetingCount = meetings?.MeetingCount ?? capacity?.MeetingCount ?? 0;
+        var meetingTime = meetings?.TotalBusyTime ?? capacity?.MeetingTime ?? TimeSpan.Zero;
+        var hasMeetings = meetingCount > 0 || meetingTime > TimeSpan.Zero;
+
         AppendLine(builder, $"Typical {commitment.LocalDate.DayOfWeek} capacity:");
         if (capacity is not null)
         {
@@ -119,12 +131,47 @@ public static partial class PromptBuilder
                     capacity.DayOfWeek,
                     capacity.SampleDays,
                     FormatDuration(capacity.AverageActiveTime)));
+
+            if (hasMeetings)
+            {
+                var remaining = capacity.AverageActiveTime > meetingTime
+                    ? capacity.AverageActiveTime - meetingTime
+                    : TimeSpan.Zero;
+                var meetingLabel = meetingCount == 1 ? "meeting" : "meetings";
+                AppendLine(
+                    builder,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "- Scheduled meetings today: {0} {1} ({2} total).",
+                        meetingCount,
+                        meetingLabel,
+                        FormatDuration(meetingTime)));
+                AppendLine(
+                    builder,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "- Remaining capacity after meetings: {0}.",
+                        FormatDuration(remaining)));
+            }
         }
         else
         {
             AppendLine(
                 builder,
                 $"- Not enough {commitment.LocalDate.DayOfWeek} history yet (fewer than 2 recorded days in the last 4 weeks); do not assume a historical time limit.");
+
+            if (hasMeetings)
+            {
+                var meetingLabel = meetingCount == 1 ? "meeting" : "meetings";
+                AppendLine(
+                    builder,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "- Scheduled meetings today: {0} {1} ({2} total).",
+                        meetingCount,
+                        meetingLabel,
+                        FormatDuration(meetingTime)));
+            }
         }
 
         AppendLine(builder);
@@ -132,7 +179,7 @@ public static partial class PromptBuilder
         AppendLine(builder, "Task:");
         AppendLine(
             builder,
-            "Evaluate the new commitment for clarity and realism, taking today's other commitments and typical capacity (when available) into account. " +
+            "Evaluate the new commitment for clarity and realism, taking today's other commitments, scheduled meetings, and typical capacity (when available) into account. " +
             "Return JSON matching the schema: " +
             "verdict is \"ok\" if the commitment is concrete and realistic, " +
             "\"vague\" if it lacks a clear finish line or observable output, or " +

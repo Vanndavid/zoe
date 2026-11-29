@@ -100,6 +100,56 @@
                     </DockPanel>
 
                     <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                        <WrapPanel Margin="0,0,0,4"
+                                   Visibility="{Binding HasAllDayEvents, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="All day:" FontSize="11" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                            <ItemsControl ItemsSource="{Binding AllDayEvents}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#2000897B" BorderBrush="#6600897B" BorderThickness="1"
+                                                CornerRadius="3" Padding="6,1" Margin="0,0,6,2"
+                                                ToolTip="{Binding ToolTipText}">
+                                            <TextBlock Text="{Binding Title}" FontSize="11" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </WrapPanel>
+
+                        <StackPanel Margin="0,0,0,4"
+                                    Visibility="{Binding HasMeetingSegments, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="Meetings" FontSize="11" Opacity="0.7" Margin="0,0,0,2"/>
+                            <Border BorderBrush="#3300897B" BorderThickness="1" CornerRadius="4" Background="#0D00897B" Height="20" ClipToBounds="True">
+                                <ItemsControl ItemsSource="{Binding MeetingSegments}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <controls:TimelineBarPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="controls:TimelineBarPanel.StartFraction" Value="{Binding StartFraction}" />
+                                            <Setter Property="controls:TimelineBarPanel.WidthFraction" Value="{Binding WidthFraction}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding Brush}" BorderBrush="#66FFFFFF" BorderThickness="0.5"
+                                                    CornerRadius="2" ToolTip="{Binding ToolTipText}" ClipToBounds="True">
+                                                <TextBlock Text="{Binding Title}" FontSize="10" Foreground="White"
+                                                           Margin="4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+
                         <Border BorderBrush="#33808080" BorderThickness="1" CornerRadius="4" Background="#12808080" Height="28" ClipToBounds="True">
                             <ItemsControl ItemsSource="{Binding TimelineSegments}">
                                 <ItemsControl.ItemsPanel>
@@ -120,7 +170,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </Border>
-                        <DockPanel Margin="0,3,0,4" Visibility="{Binding HasSpans, Converter={StaticResource BooleanToVisibility}}">
+                        <DockPanel Margin="0,3,0,4" Visibility="{Binding HasTimelineAxis, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="{Binding TimelineRangeStartText}" DockPanel.Dock="Left" FontSize="11" Opacity="0.7"/>
                             <TextBlock Text="{Binding TimelineRangeEndText}" DockPanel.Dock="Right" HorizontalAlignment="Right" FontSize="11" Opacity="0.7"/>
                         </DockPanel>
@@ -841,6 +891,23 @@
                             </StackPanel>
                             <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
+
+                        <Separator Margin="0,16"/>
+
+                        <TextBlock Text="Calendar" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Text="Paste a read-only iCalendar (.ics) feed URL (Google Calendar secret iCal address or Outlook published ICS link). Stored in Credential Manager; meeting titles are never sent to Claude."
+                                   Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="Calendar .ics URL" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <PasswordBox x:Name="CalendarUrlBox" Width="280" Margin="0,0,8,0" Padding="4,2"/>
+                            <Button Content="Save" Command="{Binding Settings.SaveCalendarUrlCommand}"
+                                    CommandParameter="{Binding ElementName=CalendarUrlBox}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Remove" Command="{Binding Settings.RemoveCalendarUrlCommand}" Padding="12,4" Margin="0,0,8,0"/>
+                            <Button Content="Test" Command="{Binding Settings.TestCalendarCommand}"
+                                    CommandParameter="{Binding ElementName=CalendarUrlBox}" Padding="12,4"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Settings.CalendarUrlStatus}" Opacity="0.75" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding Settings.CalendarTestResult}" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
                         <Separator Margin="0,16"/>
 

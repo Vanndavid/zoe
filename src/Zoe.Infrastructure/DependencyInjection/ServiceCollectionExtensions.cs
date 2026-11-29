@@ -10,6 +10,7 @@ using Zoe.Application.Services;
 using Zoe.Application.Services.ActivityRules;
 using Zoe.Application.Services.CheckIns;
 using Zoe.Application.Services.Reflections;
+using Zoe.Application.Services.Secrets;
 using Zoe.Application.Services.Spans;
 using Zoe.Infrastructure.Events;
 using Zoe.Infrastructure.Persistence;
@@ -55,6 +56,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPrivacyRuleRepository, SqlitePrivacyRuleRepository>();
         services.AddSingleton<IOutboundLogRepository, SqliteOutboundLogRepository>();
         services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
+
+        services.TryAddSingleton<ISecretStore, InMemorySecretStore>();
+        services.TryAddSingleton<ICalendarFeedFetcher, HttpCalendarFeedFetcher>();
+        services.AddSingleton<IcsCalendarService>();
+        services.TryAddSingleton<ICalendarService>(provider => provider.GetRequiredService<IcsCalendarService>());
+        services.TryAddSingleton<ICalendarFeedTester>(provider => provider.GetRequiredService<IcsCalendarService>());
 
         services.AddScoped<ISpanService, SpanService>();
         services.AddScoped<IClassificationCorrectionService, ClassificationCorrectionService>();

@@ -58,6 +58,7 @@ public partial class MainViewModel : ObservableObject
         _monitoringController = monitoringController;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
+        _settingsViewModel.CalendarChanged += () => _ = TodayView.LoadAsync();
 
         TimelineItems = _timelineViewModel.Items;
         Goals = goalsViewModel;

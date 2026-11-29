@@ -29,6 +29,7 @@ public sealed partial class TodayViewModel : ObservableObject
     private static readonly SolidColorBrush DistractionBrush = Freeze(Color.FromRgb(0xD6, 0x45, 0x45));
     private static readonly SolidColorBrush UnclassifiedBrush = Freeze(Color.FromRgb(0xB0, 0xBE, 0xC5));
     private static readonly SolidColorBrush IdleBrush = Freeze(Color.FromRgb(0xD5, 0xD8, 0xDC));
+    private static readonly SolidColorBrush MeetingBrush = Freeze(Color.FromRgb(0x00, 0x89, 0x7B));
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IGoalRepository _goalRepository;
@@ -36,6 +37,7 @@ public sealed partial class TodayViewModel : ObservableObject
     private readonly ICommitmentLinkDialogService _linkDialogService;
     private readonly ISpanCorrectionDialogService _correctionDialogService;
     private readonly TimeProvider _clock;
+    private readonly ICalendarService? _calendarService;
     private readonly DispatcherTimer _refreshTimer;
     private int _loadVersion;
 
@@ -45,7 +47,8 @@ public sealed partial class TodayViewModel : ObservableObject
         ICommitmentRepository commitmentRepository,
         ICommitmentLinkDialogService linkDialogService,
         ISpanCorrectionDialogService correctionDialogService,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICalendarService? calendarService = null)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
@@ -53,6 +56,7 @@ public sealed partial class TodayViewModel : ObservableObject
         _linkDialogService = linkDialogService ?? throw new ArgumentNullException(nameof(linkDialogService));
         _correctionDialogService = correctionDialogService ?? throw new ArgumentNullException(nameof(correctionDialogService));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _calendarService = calendarService;
 
         _selectedDate = LocalDay.Today(_clock);
 
@@ -64,6 +68,10 @@ public sealed partial class TodayViewModel : ObservableObject
     public event Action? CommitmentsChanged;
 
     public event Action? ClassificationRulesChanged;
+
+    public ObservableCollection<MeetingSegmentViewModel> MeetingSegments { get; } = [];
+
+    public ObservableCollection<AllDayEventViewModel> AllDayEvents { get; } = [];
 
     public ObservableCollection<TimelineSegmentViewModel> TimelineSegments { get; } = [];
 
@@ -97,7 +105,17 @@ public sealed partial class TodayViewModel : ObservableObject
     private string _timelineRangeEndText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTimelineAxis))]
     private bool _hasSpans;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTimelineAxis))]
+    private bool _hasMeetingSegments;
+
+    [ObservableProperty]
+    private bool _hasAllDayEvents;
+
+    public bool HasTimelineAxis => HasSpans || HasMeetingSegments;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoCommitments))]
@@ -341,6 +359,19 @@ public sealed partial class TodayViewModel : ObservableObject
 
             var goals = await _goalRepository.GetAllAsync();
 
+            IReadOnlyList<BusyBlock> busyBlocks = [];
+            if (_calendarService is not null)
+            {
+                try
+                {
+                    busyBlocks = await _calendarService.GetBusyAsync(date);
+                }
+                catch (Exception)
+                {
+                    busyBlocks = [];
+                }
+            }
+
             if (version != _loadVersion)
             {
                 return;
@@ -349,14 +380,17 @@ public sealed partial class TodayViewModel : ObservableObject
             var goalNames = goals.ToDictionary(goal => goal.Id, goal => goal.Name);
             var zone = _clock.LocalTimeZone;
 
-            UpdateTimelineBar(rawSpans, zone);
+            UpdateTimelineAndMeetings(rawSpans, busyBlocks, date, zone);
             UpdateMergedSpans(rawSpans, goalNames, zone);
             UpdateCommitments(commitments, evidenceByCommitment, goalNames);
             UpdateCategoryTotals(dayProgress);
             UpdateWeeklyGoals(weekProgress);
 
-            SummaryLineText = $"Active: {FormatDuration(dayProgress.Active)}   •   Idle: {FormatDuration(dayProgress.Idle)}";
-            StatusText = Spans.Count == 0
+            var meetingSummary = CalendarBusySummary.Summarize(busyBlocks, date, zone);
+            SummaryLineText = meetingSummary.MeetingCount > 0
+                ? $"Active: {FormatDuration(dayProgress.Active)}   •   Idle: {FormatDuration(dayProgress.Idle)}   •   Meetings: {FormatDuration(meetingSummary.TotalBusyTime)}"
+                : $"Active: {FormatDuration(dayProgress.Active)}   •   Idle: {FormatDuration(dayProgress.Idle)}";
+            StatusText = Spans.Count == 0 && !HasMeetingSegments && !HasAllDayEvents
                 ? "No activity recorded on this day."
                 : string.Empty;
         }
@@ -398,37 +432,78 @@ public sealed partial class TodayViewModel : ObservableObject
         }
     }
 
-    private void UpdateTimelineBar(IReadOnlyList<ActivitySpan> spans, TimeZoneInfo zone)
+    private void UpdateTimelineAndMeetings(
+        IReadOnlyList<ActivitySpan> spans,
+        IReadOnlyList<BusyBlock> busyBlocks,
+        DateOnly date,
+        TimeZoneInfo zone)
     {
         TimelineSegments.Clear();
+        MeetingSegments.Clear();
+        AllDayEvents.Clear();
 
-        var ordered = spans
+        foreach (var block in busyBlocks)
+        {
+            if (block.IsAllDay)
+            {
+                AllDayEvents.Add(new AllDayEventViewModel(block.Title, $"{block.Title}\nAll-day event"));
+            }
+        }
+
+        HasAllDayEvents = AllDayEvents.Count > 0;
+
+        var orderedSpans = spans
             .Where(span => span.Duration > TimeSpan.Zero)
             .OrderBy(span => span.Start)
             .ToList();
 
-        if (ordered.Count == 0)
+        var clippedMeetings = CalendarBusySummary.ClipTimedBlocks(busyBlocks, date, zone);
+
+        if (orderedSpans.Count == 0 && clippedMeetings.Count == 0)
         {
             TimelineRangeStartText = string.Empty;
             TimelineRangeEndText = string.Empty;
             HasSpans = false;
+            HasMeetingSegments = false;
             return;
         }
 
-        var earliest = ordered[0].Start;
-        var latest = ordered.Max(span => span.End);
+        DateTimeOffset earliest;
+        DateTimeOffset latest;
+        if (orderedSpans.Count > 0 && clippedMeetings.Count > 0)
+        {
+            var spanStart = orderedSpans[0].Start;
+            var spanEnd = orderedSpans.Max(span => span.End);
+            var meetingStart = clippedMeetings[0].Start;
+            var meetingEnd = clippedMeetings.Max(meeting => meeting.End);
+
+            earliest = spanStart < meetingStart ? spanStart : meetingStart;
+            latest = spanEnd > meetingEnd ? spanEnd : meetingEnd;
+        }
+        else if (orderedSpans.Count > 0)
+        {
+            earliest = orderedSpans[0].Start;
+            latest = orderedSpans.Max(span => span.End);
+        }
+        else
+        {
+            earliest = clippedMeetings[0].Start;
+            latest = clippedMeetings.Max(meeting => meeting.End);
+        }
+
         var totalTicks = (latest - earliest).Ticks;
 
         TimelineRangeStartText = FormatClockTime(earliest, zone);
         TimelineRangeEndText = FormatClockTime(latest, zone);
-        HasSpans = true;
+        HasSpans = orderedSpans.Count > 0;
+        HasMeetingSegments = clippedMeetings.Count > 0;
 
         if (totalTicks <= 0)
         {
             return;
         }
 
-        foreach (var span in ordered)
+        foreach (var span in orderedSpans)
         {
             var startFraction = (double)(span.Start - earliest).Ticks / totalTicks;
             var widthFraction = (double)span.Duration.Ticks / totalTicks;
@@ -438,6 +513,22 @@ public sealed partial class TodayViewModel : ObservableObject
             var tooltip = BuildSegmentTooltip(span, zone);
 
             TimelineSegments.Add(new TimelineSegmentViewModel(startFraction, widthFraction, brush, tooltip));
+        }
+
+        foreach (var meeting in clippedMeetings)
+        {
+            var duration = meeting.End - meeting.Start;
+            var startFraction = (double)(meeting.Start - earliest).Ticks / totalTicks;
+            var widthFraction = (double)duration.Ticks / totalTicks;
+            var timeRange = $"{FormatClockTime(meeting.Start, zone)} – {FormatClockTime(meeting.End, zone)}";
+            var tooltip = $"{meeting.Block.Title}\n{timeRange} ({FormatDuration(duration)})";
+
+            MeetingSegments.Add(new MeetingSegmentViewModel(
+                startFraction,
+                widthFraction,
+                meeting.Block.Title,
+                MeetingBrush,
+                tooltip));
         }
     }
 
@@ -661,6 +752,17 @@ public sealed partial class TodayViewModel : ObservableObject
         return brush;
     }
 }
+
+public sealed record MeetingSegmentViewModel(
+    double StartFraction,
+    double WidthFraction,
+    string Title,
+    Brush Brush,
+    string ToolTipText);
+
+public sealed record AllDayEventViewModel(
+    string Title,
+    string ToolTipText);
 
 public sealed record TimelineSegmentViewModel(
     double StartFraction,

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Zoe.AI.Interfaces;
 using Zoe.AI.Prompts;
 using Zoe.Application.Interfaces;
+using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 
@@ -28,6 +29,8 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
     private readonly ISettingsRepository _settingsRepository;
     private readonly ILlmClient _llmClient;
     private readonly ILogger<CommitmentCheckService> _logger;
+    private readonly ICalendarService? _calendarService;
+    private readonly TimeProvider _timeProvider;
 
     public CommitmentCheckService(
         ISpanService spanService,
@@ -35,7 +38,9 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
         IGoalRepository goalRepository,
         ISettingsRepository settingsRepository,
         ILlmClient llmClient,
-        ILogger<CommitmentCheckService> logger)
+        ILogger<CommitmentCheckService> logger,
+        ICalendarService? calendarService = null,
+        TimeProvider? timeProvider = null)
     {
         _spanService = spanService ?? throw new ArgumentNullException(nameof(spanService));
         _commitmentRepository = commitmentRepository ?? throw new ArgumentNullException(nameof(commitmentRepository));
@@ -43,6 +48,8 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
         _settingsRepository = settingsRepository ?? throw new ArgumentNullException(nameof(settingsRepository));
         _llmClient = llmClient ?? throw new ArgumentNullException(nameof(llmClient));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _calendarService = calendarService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<CommitmentCheck> CheckAsync(Commitment commitment, CancellationToken ct = default)
@@ -57,13 +64,15 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
             .OrderBy(item => item.CreatedAt)
             .ToList();
 
-        var capacity = await CalculateWeekdayCapacityAsync(commitment.LocalDate, ct);
+        var meetings = await GetMeetingsSummaryAsync(commitment.LocalDate, ct);
+        var capacity = await CalculateWeekdayCapacityAsync(commitment.LocalDate, meetings, ct);
         var request = PromptBuilder.BuildCommitmentCheckRequest(
             settings,
             goals,
             commitment,
             otherCommitments,
-            capacity);
+            capacity,
+            meetings);
 
         var response = await _llmClient.CompleteAsync(request, ct);
         if (response.IsFallback || string.IsNullOrWhiteSpace(response.Text))
@@ -75,10 +84,20 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
     }
 
     /// <summary>
-    /// Computes the average active time on the same weekday over the last 4 weeks from spans.
+    /// Computes the average active time on the same weekday over the last 4 weeks from spans,
+    /// subtracting today's scheduled non-all-day meeting time when a calendar is configured.
     /// Returns null when fewer than 2 such days have recorded active spans.
     /// </summary>
     public async Task<WeekdayCapacity?> CalculateWeekdayCapacityAsync(DateOnly date, CancellationToken ct = default)
+    {
+        var meetings = await GetMeetingsSummaryAsync(date, ct);
+        return await CalculateWeekdayCapacityAsync(date, meetings, ct);
+    }
+
+    private async Task<WeekdayCapacity?> CalculateWeekdayCapacityAsync(
+        DateOnly date,
+        DayMeetingSummary meetings,
+        CancellationToken ct)
     {
         long totalActiveTicks = 0;
         var sampleDays = 0;
@@ -112,7 +131,32 @@ public sealed class CommitmentCheckService : ICommitmentCheckService
         return new WeekdayCapacity(
             date.DayOfWeek,
             TimeSpan.FromTicks(totalActiveTicks / sampleDays),
-            sampleDays);
+            sampleDays,
+            meetings.MeetingCount,
+            meetings.TotalBusyTime);
+    }
+
+    private async Task<DayMeetingSummary> GetMeetingsSummaryAsync(DateOnly date, CancellationToken ct)
+    {
+        if (_calendarService is null)
+        {
+            return new DayMeetingSummary(0, TimeSpan.Zero);
+        }
+
+        try
+        {
+            var blocks = await _calendarService.GetBusyAsync(date, ct);
+            return CalendarBusySummary.Summarize(blocks, date, _timeProvider.LocalTimeZone);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Calendar lookup failed during commitment check ({ErrorType}); continuing without meetings", ex.GetType().Name);
+            return new DayMeetingSummary(0, TimeSpan.Zero);
+        }
     }
 
     private CommitmentCheck ParseResponse(string text, Guid commitmentId)

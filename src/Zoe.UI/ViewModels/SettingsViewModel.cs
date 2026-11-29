@@ -9,6 +9,7 @@ using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
+using Zoe.Infrastructure.Services;
 using Zoe.Windows.Services;
 
 namespace Zoe.UI.ViewModels;
@@ -25,6 +26,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ILlmClient _llmClient;
     private readonly ClaudeLlmClient _claudeClient;
     private readonly IUsageLedger _usageLedger;
+    private readonly ICalendarFeedTester? _calendarFeedTester;
     private readonly TimeProvider _timeProvider;
 
     public SettingsViewModel(
@@ -36,6 +38,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ILlmClient llmClient,
         ClaudeLlmClient claudeClient,
         IUsageLedger usageLedger,
+        ICalendarFeedTester? calendarFeedTester = null,
         TimeProvider? timeProvider = null)
     {
         _settingsRepository = settingsRepository;
@@ -46,8 +49,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         _llmClient = llmClient;
         _claudeClient = claudeClient;
         _usageLedger = usageLedger;
+        _calendarFeedTester = calendarFeedTester;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
+
+    public event Action? CalendarChanged;
 
     public IReadOnlyList<PrivacyRuleKind> PrivacyRuleKinds { get; } =
     [
@@ -86,6 +92,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(TestConnectionCommand))]
     private bool _isTestingConnection;
 
+    [ObservableProperty]
+    private string _calendarUrlStatus = string.Empty;
+
+    [ObservableProperty]
+    private string _calendarTestResult = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestCalendarCommand))]
+    private bool _isTestingCalendar;
+
     public static bool TryParseTime(string? value, out TimeOnly time)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -109,6 +125,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         await RefreshOutboundLogAsync();
         await RefreshUsageAsync(settings.MonthlyBudgetUsd, cancellationToken);
         RefreshApiKeyStatus();
+        RefreshCalendarUrlStatus();
         return settings;
     }
 
@@ -289,6 +306,112 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     private bool CanTestConnection() => !IsTestingConnection;
+
+    // The feed URL contains a secret token, so it uses a PasswordBox just like the API key.
+    [RelayCommand]
+    private void SaveCalendarUrl(object? parameter)
+    {
+        if (parameter is not PasswordBox box || string.IsNullOrWhiteSpace(box.Password))
+        {
+            CalendarUrlStatus = "Paste a calendar .ics URL first.";
+            return;
+        }
+
+        if (!IcsCalendarService.TryNormalizeFeedUrl(box.Password, out var normalizedUrl, out var error))
+        {
+            CalendarUrlStatus = error ?? "Invalid calendar URL.";
+            return;
+        }
+
+        try
+        {
+            _secretStore.Set(SecretNames.CalendarIcsUrl, normalizedUrl);
+            CalendarTestResult = string.Empty;
+            RefreshCalendarUrlStatus("Calendar URL saved.");
+            CalendarChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            CalendarUrlStatus = $"Couldn't save the calendar URL: {ex.Message}";
+        }
+        finally
+        {
+            box.Clear();
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveCalendarUrl()
+    {
+        try
+        {
+            _secretStore.Delete(SecretNames.CalendarIcsUrl);
+            CalendarTestResult = string.Empty;
+            RefreshCalendarUrlStatus("Calendar URL removed.");
+            CalendarChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            CalendarUrlStatus = $"Couldn't remove the calendar URL: {ex.Message}";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanTestCalendar))]
+    private async Task TestCalendarAsync(object? parameter)
+    {
+        if (_calendarFeedTester is null)
+        {
+            CalendarTestResult = "Calendar service is not available.";
+            return;
+        }
+
+        var candidateUrl = parameter is PasswordBox box && !string.IsNullOrWhiteSpace(box.Password)
+            ? box.Password.Trim()
+            : null;
+
+        IsTestingCalendar = true;
+        CalendarTestResult = "Testing…";
+        try
+        {
+            var result = await _calendarFeedTester.TestFeedAsync(candidateUrl);
+            if (result.Succeeded)
+            {
+                var label = result.EventsThisWeek == 1 ? "event" : "events";
+                CalendarTestResult = $"OK — {result.EventsThisWeek} {label} this week.";
+            }
+            else
+            {
+                CalendarTestResult = $"Couldn't read calendar: {result.ErrorMessage ?? "Unknown error."}";
+            }
+        }
+        catch (Exception)
+        {
+            CalendarTestResult = "Couldn't read calendar feed.";
+        }
+        finally
+        {
+            IsTestingCalendar = false;
+        }
+    }
+
+    private bool CanTestCalendar() => !IsTestingCalendar;
+
+    private void RefreshCalendarUrlStatus(string? prefix = null)
+    {
+        string status;
+        try
+        {
+            status = string.IsNullOrWhiteSpace(_secretStore.Get(SecretNames.CalendarIcsUrl))
+                ? "No calendar URL saved. Today view and capacity check won't include meetings."
+                : "A calendar feed URL is saved in Credential Manager.";
+        }
+        catch (Exception ex)
+        {
+            status = $"Couldn't read the saved calendar URL: {ex.Message}";
+        }
+
+        CalendarUrlStatus = prefix is null ? status : $"{prefix} {status}";
+    }
 
     private void RefreshApiKeyStatus(string? prefix = null)
     {

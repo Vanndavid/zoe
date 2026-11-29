@@ -27,6 +27,9 @@
     <Content Include="Fixtures\legacy-schema.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="Fixtures\replay-week.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>
@@ -35,6 +38,7 @@
     <ProjectReference Include="..\..\src\Zoe.Domain\Zoe.Domain.csproj" />
     <ProjectReference Include="..\..\src\Zoe.AI\Zoe.AI.csproj" />
     <ProjectReference Include="..\..\src\Zoe.Windows\Zoe.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Zoe.Replay\Zoe.Replay.csproj" />
   </ItemGroup>
 
 </Project>

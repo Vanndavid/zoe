@@ -7,6 +7,12 @@ using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
 using Zoe.Domain.ValueObjects;
 using Zoe.Infrastructure.DependencyInjection;
+using Zoe.Replay;
+
+if (args.Length > 0 && string.Equals(args[0], "replay", StringComparison.OrdinalIgnoreCase))
+{
+    return await ReplayCli.RunAsync(args[1..]);
+}
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -164,3 +170,4 @@ using (var reloadScope = host.Services.CreateScope())
 
 Console.WriteLine();
 Console.WriteLine("All phases verified: events -> context -> rules -> AI -> delivery -> summaries -> export -> persistence.");
+return 0;

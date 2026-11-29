@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Zoe.Infrastructure\Zoe.Infrastructure.csproj" />
     <ProjectReference Include="..\Zoe.AI\Zoe.AI.csproj" />
+    <ProjectReference Include="..\Zoe.Replay\Zoe.Replay.csproj" />
   </ItemGroup>
 
   <ItemGroup>

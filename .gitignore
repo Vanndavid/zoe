@@ -26,6 +26,8 @@ Thumbs.db
 *.db
 *.db-shm
 *.db-wal
+*.zoe-export
+replays/
 appsettings.Development.json
 
 ## Test results

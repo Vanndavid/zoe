@@ -227,7 +227,9 @@ public sealed class ReplayEngine
                     {
                         ["action"] = decision.Action.ToString(),
                         ["message"] = responseText ?? decision.Message,
-                        ["delivered"] = "true"
+                        ["delivered"] = "true",
+                        ["interventionId"] = decision.Id.ToString(),
+                        ["commitmentId"] = decision.CommitmentId?.ToString() ?? string.Empty
                     }),
                     timestamp: checkInstant),
                 ct);

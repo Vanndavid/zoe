@@ -1,3 +1,4 @@
+using System.Globalization;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Time;
 using Zoe.Domain.Entities;
@@ -16,19 +17,22 @@ public sealed class ContextService : IContextService
     private readonly ICommitmentRepository? _commitmentRepository;
     private readonly IPrivacyFilter _privacyFilter;
     private readonly TimeProvider _clock;
+    private readonly IEventStore? _eventStore;
 
     public ContextService(
         ISpanService spanService,
         IGoalRepository goalRepository,
         ICommitmentRepository? commitmentRepository = null,
         IPrivacyFilter? privacyFilter = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IEventStore? eventStore = null)
     {
         _spanService = spanService;
         _goalRepository = goalRepository;
         _commitmentRepository = commitmentRepository;
         _privacyFilter = privacyFilter ?? PrivacyFilter.CreateDefault();
         _clock = clock ?? TimeProvider.System;
+        _eventStore = eventStore;
     }
 
     public async Task<Context> GetCurrentContextAsync(CancellationToken cancellationToken = default)
@@ -68,6 +72,7 @@ public sealed class ContextService : IContextService
 
         var lastDistraction = FindLastDistractionTime(spans, lookbackStart, now);
         var recentAlignedShare = CalculateRecentAlignedShare(spans, todayOpenCommitments, today, lookbackStart, now);
+        var nudgesSnoozedUntil = await FindActiveSnoozeUntilAsync(now, cancellationToken);
         var evidence = BuildEvidence(activeApp, windowTitle, activeGoals, lastDistraction);
         var currentActivity = isIdle
             ? "Idle"
@@ -92,8 +97,47 @@ public sealed class ContextService : IContextService
             TodayOpenCommitments = todayOpenCommitments,
             CurrentSpan = liveSpan,
             RecentAlignedShare = recentAlignedShare,
+            NudgesSnoozedUntil = nudgesSnoozedUntil,
             Evidence = evidence
         };
+    }
+
+    private async Task<DateTimeOffset?> FindActiveSnoozeUntilAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (_eventStore is null)
+        {
+            return null;
+        }
+
+        var snoozeEvents = await _eventStore.GetByTypeAsync(
+            EventType.NudgeSnoozed,
+            cancellationToken: cancellationToken);
+
+        DateTimeOffset? latestUntil = null;
+        foreach (var snoozeEvent in snoozeEvents)
+        {
+            if (snoozeEvent.Timestamp > now)
+            {
+                continue;
+            }
+
+            var rawUntil = snoozeEvent.Payload.Get("until");
+            if (!string.IsNullOrWhiteSpace(rawUntil) &&
+                DateTimeOffset.TryParse(
+                    rawUntil,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out var until) &&
+                until > now &&
+                (!latestUntil.HasValue || until > latestUntil.Value))
+            {
+                latestUntil = until;
+            }
+        }
+
+        return latestUntil;
     }
 
     private static string DetermineFocusLevel(

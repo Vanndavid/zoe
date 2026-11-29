@@ -14,7 +14,7 @@ namespace Zoe.Tests;
 
 /// <summary>
 /// Runs the real pipeline (context → rules → decision → offline coach → delivery) against SQLite,
-/// with only the notifier faked.
+/// with only the prompt presenter faked.
 /// </summary>
 public class CoachingPipelineTests : IAsyncLifetime
 {
@@ -22,7 +22,7 @@ public class CoachingPipelineTests : IAsyncLifetime
     private readonly TimeZoneInfo _zone = LocalDayTests.CreateDstZone();
     private readonly DateOnly _today = new(2026, 6, 15);
     private readonly FakeTimeProvider _clock = new();
-    private readonly FakeNotificationService _notifier = new();
+    private readonly FakePromptService _prompts = new();
     private ServiceProvider _serviceProvider = null!;
 
     public async Task InitializeAsync()
@@ -42,7 +42,7 @@ public class CoachingPipelineTests : IAsyncLifetime
         services.AddSingleton<TimeProvider>(_clock);
         services.AddZoeInfrastructure(configuration);
         services.AddZoeAi();
-        services.AddSingleton<INotificationService>(_notifier);
+        services.AddSingleton<IPromptService>(_prompts);
 
         _serviceProvider = services.BuildServiceProvider();
         await _serviceProvider.MigrateZoeDatabaseAsync();
@@ -78,7 +78,7 @@ public class CoachingPipelineTests : IAsyncLifetime
         var intervention = await EvaluateInFreshScopeAsync();
 
         Assert.Null(intervention);
-        Assert.Empty(_notifier.Shown);
+        Assert.Empty(_prompts.Shown);
     }
 
     [Fact]
@@ -106,12 +106,19 @@ public class CoachingPipelineTests : IAsyncLifetime
             "You said: \u201CShip the login refactor\u201D. The last 15 minutes went to chrome — Reddit - procrastination. Back to it?",
             first.Message);
         Assert.Null(second);
-        Assert.Single(_notifier.Shown);
+
+        var shownPrompt = Assert.Single(_prompts.Shown);
+        Assert.Equal(NudgePrompts.Kind, shownPrompt.Kind);
+        Assert.Equal(first.Id.ToString(), shownPrompt.ReferenceId);
+        Assert.Equal(4, shownPrompt.Buttons.Count);
 
         using var scope = _serviceProvider.CreateScope();
         var recorded = await scope.ServiceProvider.GetRequiredService<IEventStore>()
             .GetByTypeAsync(EventType.InterventionTriggered);
-        Assert.Equal("true", Assert.Single(recorded).Payload.Get("delivered"));
+        var recordedEvent = Assert.Single(recorded);
+        Assert.Equal("true", recordedEvent.Payload.Get("delivered"));
+        Assert.Equal(first.Id.ToString(), recordedEvent.Payload.Get("interventionId"));
+        Assert.Equal(commitment.Id.ToString(), recordedEvent.Payload.Get("commitmentId"));
     }
 
     [Fact]
@@ -143,7 +150,7 @@ public class CoachingPipelineTests : IAsyncLifetime
 
         var suppressed = await EvaluateInFreshScopeAsync();
         Assert.Null(suppressed);
-        Assert.Empty(_notifier.Shown);
+        Assert.Empty(_prompts.Shown);
 
         // Clear quiet hours; the very next evaluation must now deliver without any restart.
         var afterQuiet = (await settingsRepo.GetAsync())!;
@@ -154,7 +161,7 @@ public class CoachingPipelineTests : IAsyncLifetime
         var delivered = await EvaluateInFreshScopeAsync();
         Assert.NotNull(delivered);
         Assert.True(delivered.WasDelivered);
-        Assert.Single(_notifier.Shown);
+        Assert.Single(_prompts.Shown);
     }
 
     [Fact]
@@ -186,7 +193,7 @@ public class CoachingPipelineTests : IAsyncLifetime
         var intervention = await EvaluateInFreshScopeAsync();
 
         Assert.Null(intervention);
-        Assert.Empty(_notifier.Shown);
+        Assert.Empty(_prompts.Shown);
     }
 
     private async Task<Commitment> SeedTodayCommitmentAsync(string text, Guid? goalId = null)

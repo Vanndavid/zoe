@@ -33,5 +33,7 @@ public sealed class Context
 
     public double RecentAlignedShare { get; init; }
 
+    public DateTimeOffset? NudgesSnoozedUntil { get; init; }
+
     public IReadOnlyList<string> Evidence { get; init; } = [];
 }

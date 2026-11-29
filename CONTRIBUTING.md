@@ -139,7 +139,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 |---|---|---|
 | `WindowChanged` | `WindowMonitor` (*now*) | `application`, `windowTitle` |
 | `IdleStarted` / `IdleEnded` | `IdleMonitor` (*now*) | `idleSince` (on `IdleStarted`) |
-| `InterventionTriggered` | `InterventionDeliveryService` (*now*); #35 adds `interventionId`, `commitmentId` | `action`, `message`, `delivered` |
+| `InterventionTriggered` | `InterventionDeliveryService` (*now*) | `action`, `message`, `delivered`, `interventionId`, `commitmentId` |
 | `GoalUpdated` / `GoalCompleted` | `GoalService` (*now*) | `goalId` |
 | `UserReflection` | `ReflectionService` (*now*), on save, edit and delete | `reflectionId`, `kind`, `localDate`, `deleted` (deletes only) |
 | `CommitmentCreated` | `CommitmentService` (*now*) | `commitmentId`, `localDate`, `source` |
@@ -153,8 +153,8 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `BudgetReached` | `RedactingLlmClient` (*now*) | `month` |
 | `GoalStruggleDismissed` | #30 | `goalId` |
 | `MemoryDistilled` | #33 | `weekStart` |
-| `NudgeFeedback` | #35 | `interventionId`, `buttonId` |
-| `NudgeSnoozed` | #35 | `until` |
+| `NudgeFeedback` | `NudgeResponseHandler` (*now*) | `interventionId`, `buttonId` |
+| `NudgeSnoozed` | `NudgeResponseHandler` (*now*) | `until` |
 
 What the user wrote (commitment text, reasons, answers, reflections) never goes into an event payload. It lives in its own table.
 

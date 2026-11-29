@@ -9,20 +9,20 @@ namespace Zoe.Application.Services;
 public sealed class InterventionDeliveryService : IInterventionDeliveryService
 {
     private readonly ICoachService _coachService;
-    private readonly INotificationService _notificationService;
+    private readonly IPromptService _promptService;
     private readonly IEventBus _eventBus;
     private readonly ILogger<InterventionDeliveryService> _logger;
     private readonly TimeProvider _timeProvider;
 
     public InterventionDeliveryService(
         ICoachService coachService,
-        INotificationService notificationService,
+        IPromptService promptService,
         IEventBus eventBus,
         ILogger<InterventionDeliveryService> logger,
         TimeProvider? timeProvider = null)
     {
         _coachService = coachService;
-        _notificationService = notificationService;
+        _promptService = promptService;
         _eventBus = eventBus;
         _logger = logger;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -39,7 +39,7 @@ public sealed class InterventionDeliveryService : IInterventionDeliveryService
         var delivered = false;
         try
         {
-            await _notificationService.ShowInterventionAsync(intervention, cancellationToken);
+            await _promptService.ShowAsync(NudgePrompts.BuildPrompt(intervention), cancellationToken);
             delivered = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -57,7 +57,9 @@ public sealed class InterventionDeliveryService : IInterventionDeliveryService
                 {
                     ["action"] = intervention.Action.ToString(),
                     ["message"] = intervention.Message,
-                    ["delivered"] = delivered ? "true" : "false"
+                    ["delivered"] = delivered ? "true" : "false",
+                    ["interventionId"] = intervention.Id.ToString(),
+                    ["commitmentId"] = intervention.CommitmentId?.ToString() ?? string.Empty
                 }),
                 timestamp: _timeProvider.GetUtcNow()),
             cancellationToken);

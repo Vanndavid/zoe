@@ -14,32 +14,50 @@ namespace Zoe.Tests;
 public class InterventionDeliveryServiceTests
 {
     [Fact]
-    public async Task EvaluateAndDeliverAsync_ShowsAndRecordsDeliveredIntervention()
+    public async Task EvaluateAndDeliverAsync_ShowsPromptWithFourButtonsAndRecordsDeliveredIntervention()
     {
-        var notifier = new FakeNotificationService();
+        var prompts = new FakePromptService();
         var eventBus = new CapturingEventBus();
         var commitmentId = Guid.NewGuid();
-        var service = CreateService(new FakeCoachService(SampleIntervention(commitmentId)), notifier, eventBus);
+        var intervention = SampleIntervention(commitmentId);
+        var service = CreateService(new FakeCoachService(intervention), prompts, eventBus);
 
         var result = await service.EvaluateAndDeliverAsync();
 
         Assert.NotNull(result);
         Assert.True(result.WasDelivered);
+        Assert.Equal(intervention.Id, result.Id);
         Assert.Equal(commitmentId, result.CommitmentId);
-        Assert.Single(notifier.Shown);
-        Assert.Equal(commitmentId, notifier.Shown[0].CommitmentId);
+
+        var shown = Assert.Single(prompts.Shown);
+        Assert.Equal(NudgePrompts.Kind, shown.Kind);
+        Assert.Equal(intervention.Id.ToString(), shown.ReferenceId);
+        Assert.Equal("Heads up", shown.Title);
+        Assert.Equal([intervention.Message], shown.BodyLines);
+        Assert.Equal(
+            [
+                new PromptButton("back", "Back to it"),
+                new PromptButton("thisiswork", "This is work"),
+                new PromptButton("moveit", "Move it to tomorrow"),
+                new PromptButton("snooze", "Snooze 1h")
+            ],
+            shown.Buttons);
+
         var recorded = Assert.Single(eventBus.Published);
         Assert.Equal(EventType.InterventionTriggered, recorded.Type);
         Assert.Equal("true", recorded.Payload.Get("delivered"));
         Assert.Equal("Warn", recorded.Payload.Get("action"));
+        Assert.Equal(intervention.Id.ToString(), recorded.Payload.Get("interventionId"));
+        Assert.Equal(commitmentId.ToString(), recorded.Payload.Get("commitmentId"));
     }
 
     [Fact]
     public async Task EvaluateAndDeliverAsync_RecordsFailedDeliveryWithoutThrowing()
     {
-        var notifier = new FakeNotificationService { ThrowOnShow = true };
+        var prompts = new FakePromptService { ThrowOnShow = true };
         var eventBus = new CapturingEventBus();
-        var service = CreateService(new FakeCoachService(SampleIntervention()), notifier, eventBus);
+        var intervention = SampleIntervention();
+        var service = CreateService(new FakeCoachService(intervention), prompts, eventBus);
 
         var result = await service.EvaluateAndDeliverAsync();
 
@@ -47,27 +65,29 @@ public class InterventionDeliveryServiceTests
         Assert.False(result.WasDelivered);
         var recorded = Assert.Single(eventBus.Published);
         Assert.Equal("false", recorded.Payload.Get("delivered"));
+        Assert.Equal(intervention.Id.ToString(), recorded.Payload.Get("interventionId"));
+        Assert.Equal(string.Empty, recorded.Payload.Get("commitmentId"));
     }
 
     [Fact]
     public async Task EvaluateAndDeliverAsync_DoesNothingWhenCoachDeclines()
     {
-        var notifier = new FakeNotificationService();
+        var prompts = new FakePromptService();
         var eventBus = new CapturingEventBus();
-        var service = CreateService(new FakeCoachService(null), notifier, eventBus);
+        var service = CreateService(new FakeCoachService(null), prompts, eventBus);
 
         var result = await service.EvaluateAndDeliverAsync();
 
         Assert.Null(result);
-        Assert.Empty(notifier.Shown);
+        Assert.Empty(prompts.Shown);
         Assert.Empty(eventBus.Published);
     }
 
     private static InterventionDeliveryService CreateService(
         ICoachService coach,
-        INotificationService notifier,
+        IPromptService prompts,
         IEventBus eventBus) =>
-        new(coach, notifier, eventBus, NullLogger<InterventionDeliveryService>.Instance);
+        new(coach, prompts, eventBus, NullLogger<InterventionDeliveryService>.Instance);
 
     private static Intervention SampleIntervention(Guid? commitmentId = null) => new()
     {
@@ -95,25 +115,22 @@ internal sealed class FakeCoachService : ICoachService
         Task.FromResult(string.Empty);
 }
 
-internal sealed class FakeNotificationService : INotificationService
+internal sealed class FakePromptService : IPromptService
 {
     public bool ThrowOnShow { get; init; }
 
-    public List<Intervention> Shown { get; } = [];
+    public List<PromptRequest> Shown { get; } = [];
 
-    public Task ShowInterventionAsync(Intervention intervention, CancellationToken cancellationToken = default)
+    public Task ShowAsync(PromptRequest request, CancellationToken ct = default)
     {
         if (ThrowOnShow)
         {
-            throw new InvalidOperationException("Notifications unavailable");
+            throw new InvalidOperationException("Prompts unavailable");
         }
 
-        Shown.Add(intervention);
+        Shown.Add(request);
         return Task.CompletedTask;
     }
-
-    public Task ShowInfoAsync(string title, string message, CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
 }
 
 internal sealed class CapturingEventBus : IEventBus

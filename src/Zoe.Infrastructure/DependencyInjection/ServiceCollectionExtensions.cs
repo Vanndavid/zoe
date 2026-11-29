@@ -92,6 +92,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<ReflectionSessionWorkflow>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventHandler, EveningReflectionTrigger>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, ReflectionReadyResponseHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, NudgeResponseHandler>());
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();

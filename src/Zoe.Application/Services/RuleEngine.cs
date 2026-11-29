@@ -83,6 +83,13 @@ public sealed class RuleEngine : IRuleEngine
             triggeredRules.Add("MonitoringDisabled");
         }
 
+        if (context.NudgesSnoozedUntil is { } snoozedUntil && snoozedUntil > context.GeneratedAt)
+        {
+            suppress = true;
+            triggeredRules.Add("Snoozed");
+            evidence.Add($"Nudges snoozed until {TimeZoneInfo.ConvertTime(snoozedUntil, _timeProvider.LocalTimeZone):HH:mm}");
+        }
+
         return new RuleEvaluationResult
         {
             DistractionScore = distractionScore,

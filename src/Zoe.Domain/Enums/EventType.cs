@@ -26,5 +26,7 @@ public enum EventType
     SystemSuspended,
     SystemResumed,
     BudgetReached,
-    ClassificationCorrected
+    ClassificationCorrected,
+    NudgeFeedback,
+    NudgeSnoozed
 }

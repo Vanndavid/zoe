@@ -24,6 +24,7 @@ public partial class MainViewModel : ObservableObject
         MonitoringController monitoringController,
         TodayViewModel todayViewModel,
         CheckInsViewModel checkInsViewModel,
+        JournalViewModel journalViewModel,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         SettingsViewModel settingsViewModel,
@@ -33,14 +34,27 @@ public partial class MainViewModel : ObservableObject
     {
         TodayView = todayViewModel;
         CheckIns = checkInsViewModel;
+        Journal = journalViewModel;
         ActivityRules = activityRulesViewModel;
         TodayView.ClassificationRulesChanged += () => _ = ActivityRules.LoadAsync();
         Today = todayCommitmentViewModel;
-        CheckIns.OutcomeChanged += () => _ = Today.LoadAsync();
+        CheckIns.OutcomeChanged += () =>
+        {
+            _ = Today.LoadAsync();
+            _ = Journal.LoadAsync();
+        };
         Data = dataViewModel;
         Data.DataReplaced += () => _ = LoadAsync();
-        Today.CommitmentsChanged += () => _ = TodayView.LoadAsync();
-        TodayView.CommitmentsChanged += () => _ = Today.LoadAsync();
+        Today.CommitmentsChanged += () =>
+        {
+            _ = TodayView.LoadAsync();
+            _ = Journal.LoadAsync();
+        };
+        TodayView.CommitmentsChanged += () =>
+        {
+            _ = Today.LoadAsync();
+            _ = Journal.LoadAsync();
+        };
         _monitoringController = monitoringController;
         _timelineViewModel = timelineViewModel;
         _settingsViewModel = settingsViewModel;
@@ -64,6 +78,8 @@ public partial class MainViewModel : ObservableObject
     public TodayViewModel TodayView { get; }
 
     public CheckInsViewModel CheckIns { get; }
+
+    public JournalViewModel Journal { get; }
 
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
@@ -250,6 +266,7 @@ public partial class MainViewModel : ObservableObject
         await Today.LoadAsync();
         await TodayView.LoadAsync();
         await CheckIns.LoadAsync();
+        await Journal.LoadAsync();
         await Goals.LoadAsync();
         await ActivityRules.LoadAsync();
         await Data.LoadAsync();

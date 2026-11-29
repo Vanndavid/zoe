@@ -581,6 +581,24 @@ public class CheckInStatsTests : IAsyncLifetime
             _items.Add(successor);
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<Commitment>> SearchAsync(string text, int limit = 50, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(text) || limit <= 0)
+            {
+                return Task.FromResult<IReadOnlyList<Commitment>>([]);
+            }
+
+            IReadOnlyList<Commitment> result = _items
+                .Where(c =>
+                    c.Text.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    (c.OutcomeReason?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false))
+                .OrderByDescending(c => c.LocalDate)
+                .ThenByDescending(c => c.CreatedAt)
+                .Take(limit)
+                .ToList();
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class CountingStatsService : ICheckInStatsService

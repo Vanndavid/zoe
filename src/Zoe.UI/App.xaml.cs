@@ -88,9 +88,11 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<IGoalDialogService, WpfGoalDialogService>();
                     services.AddSingleton<ICommitmentLinkDialogService, WpfCommitmentLinkDialogService>();
                     services.AddSingleton<ISpanCorrectionDialogService, WpfSpanCorrectionDialogService>();
+                    services.AddSingleton<IConfirmationDialogService, WpfConfirmationDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<CheckInsViewModel>();
+                    services.AddSingleton<JournalViewModel>();
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<SettingsViewModel>();
@@ -326,9 +328,17 @@ public partial class App : System.Windows.Application
             _mainWindow.Closing += OnMainWindowClosing;
             MainWindow = _mainWindow;
         }
-        else if (_mainWindow.DataContext is MainViewModel existingMain && existingMain.CheckIns.IsActive)
+        else if (_mainWindow.DataContext is MainViewModel existingMain)
         {
-            _ = existingMain.CheckIns.LoadAsync();
+            if (existingMain.CheckIns.IsActive)
+            {
+                _ = existingMain.CheckIns.LoadAsync();
+            }
+
+            if (existingMain.Journal.IsActive)
+            {
+                _ = existingMain.Journal.LoadAsync();
+            }
         }
 
         if (!_mainWindow.IsVisible)

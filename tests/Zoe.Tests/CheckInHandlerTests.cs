@@ -525,6 +525,24 @@ internal sealed class InMemoryCommitmentRepository : ICommitmentRepository
         await UpdateAsync(updatedOld, ct);
         await AddAsync(successor, ct);
     }
+
+    public Task<IReadOnlyList<Commitment>> SearchAsync(string text, int limit = 50, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) || limit <= 0)
+        {
+            return Task.FromResult<IReadOnlyList<Commitment>>([]);
+        }
+
+        IReadOnlyList<Commitment> result = _commitments
+            .Where(c =>
+                c.Text.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                (c.OutcomeReason?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderByDescending(c => c.LocalDate)
+            .ThenByDescending(c => c.CreatedAt)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult(result);
+    }
 }
 
 internal sealed class FixedCheckInDayService : ICheckInDayService

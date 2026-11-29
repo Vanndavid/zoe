@@ -68,6 +68,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IReflectionService, ReflectionService>();
         services.AddScoped<ICommitmentService, CommitmentService>();
+        services.AddScoped<IJournalService, JournalService>();
         services.AddScoped<ICommitmentEvidenceService, CommitmentEvidenceService>();
         services.AddScoped<IDataExportService, DataExportService>();
         services.TryAddSingleton<IBackupProtector>(_ => BackupProtectors.ForCurrentPlatform());

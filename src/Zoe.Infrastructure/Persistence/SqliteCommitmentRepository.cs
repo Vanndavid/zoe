@@ -7,6 +7,8 @@ namespace Zoe.Infrastructure.Persistence;
 
 public sealed class SqliteCommitmentRepository : ICommitmentRepository
 {
+    private const string LikeEscapeCharacter = "\\";
+
     private readonly IDbContextFactory<ZoeDbContext> _dbContextFactory;
 
     public SqliteCommitmentRepository(IDbContextFactory<ZoeDbContext> dbContextFactory)
@@ -112,5 +114,33 @@ public sealed class SqliteCommitmentRepository : ICommitmentRepository
         dbContext.Commitments.Add(successor);
         await dbContext.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Commitment>> SearchAsync(
+        string text,
+        int limit = 50,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) || limit <= 0)
+        {
+            return [];
+        }
+
+        var escaped = text
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+        var pattern = $"%{escaped}%";
+
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync(ct);
+        return await dbContext.Commitments
+            .AsNoTracking()
+            .Where(c =>
+                EF.Functions.Like(c.Text, pattern, LikeEscapeCharacter) ||
+                (c.OutcomeReason != null && EF.Functions.Like(c.OutcomeReason, pattern, LikeEscapeCharacter)))
+            .OrderByDescending(c => c.LocalDate)
+            .ThenByDescending(c => c.CreatedAt)
+            .Take(limit)
+            .ToListAsync(ct);
     }
 }

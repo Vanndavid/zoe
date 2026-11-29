@@ -17,4 +17,7 @@ public interface ICommitmentRepository
     Task UpdateAsync(Commitment commitment, CancellationToken ct = default);
 
     Task ReplaceAsync(Commitment updatedOld, Commitment successor, CancellationToken ct = default);
+
+    // Case-insensitive substring match over Text and OutcomeReason, newest first.
+    Task<IReadOnlyList<Commitment>> SearchAsync(string text, int limit = 50, CancellationToken ct = default);
 }

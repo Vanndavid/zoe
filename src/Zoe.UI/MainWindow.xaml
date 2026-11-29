@@ -349,6 +349,270 @@
                                Margin="0,6,0,0"/>
                 </Grid>
             </TabItem>
+            <TabItem Header="Journal" DataContext="{Binding Journal}" IsSelected="{Binding IsActive, Mode=TwoWay}">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="250"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: search box + days with entries (newest first) -->
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <Button Content="Search"
+                                    Command="{Binding SearchCommand}"
+                                    Padding="10,4"
+                                    Margin="6,0,0,0"
+                                    DockPanel.Dock="Right"/>
+                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="4,3"
+                                     ToolTip="Search commitments and reflections">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding SearchCommand}"/>
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+
+                        <DockPanel Grid.Row="1"
+                                   Margin="0,0,0,6"
+                                   Visibility="{Binding HasSearchSummary, Converter={StaticResource BooleanToVisibility}}">
+                            <Button Content="Clear"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Padding="8,2"
+                                    FontSize="11"
+                                    Margin="6,0,0,0"
+                                    DockPanel.Dock="Right"/>
+                            <TextBlock Text="{Binding SearchSummaryText}"
+                                       FontSize="11"
+                                       Opacity="0.75"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <Grid Grid.Row="2">
+                            <ListBox ItemsSource="{Binding Days}"
+                                     SelectedItem="{Binding SelectedDayItem, Mode=TwoWay}"
+                                     SelectionMode="Single"
+                                     HorizontalContentAlignment="Stretch">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,4">
+                                            <TextBlock Text="{Binding DateText}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.7"/>
+                                            <TextBlock Text="{Binding MatchSummary}"
+                                                       FontSize="11"
+                                                       Opacity="0.65"
+                                                       Visibility="{Binding HasMatchSummary, Converter={StaticResource BooleanToVisibility}}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding EmptyDaysMessage}"
+                                       Opacity="0.65"
+                                       TextWrapping="Wrap"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="12"
+                                       Visibility="{Binding HasNoDays, Converter={StaticResource BooleanToVisibility}}"/>
+                        </Grid>
+
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="10,4"/>
+                            <Button Content="Clear search"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Padding="10,4"
+                                    Margin="6,0,0,0"
+                                    Visibility="{Binding HasSearchText, Converter={StaticResource BooleanToVisibility}}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Right: selected day commitments + reflections -->
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="{Binding SelectedDateHeading}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,10"
+                                   Visibility="{Binding HasSelectedDay, Converter={StaticResource BooleanToVisibility}}"/>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="Select a day on the left to view commitments and reflections."
+                                   Opacity="0.65"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasNoSelectedDay, Converter={StaticResource BooleanToVisibility}}"/>
+
+                        <ScrollViewer Grid.Row="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Visibility="{Binding HasSelectedDay, Converter={StaticResource BooleanToVisibility}}">
+                            <StackPanel Margin="0,0,4,0">
+                                <!-- Commitments -->
+                                <TextBlock Text="Commitments" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
+                                <TextBlock Text="No commitments for this day."
+                                           Opacity="0.65"
+                                           Margin="0,0,0,14"
+                                           Visibility="{Binding HasNoCommitments, Converter={StaticResource BooleanToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Commitments}"
+                                              Margin="0,0,0,16"
+                                              Visibility="{Binding HasCommitments, Converter={StaticResource BooleanToVisibility}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#33808080"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="10,8"
+                                                    Margin="0,0,0,8">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding StatusLabel}"
+                                                                   FontWeight="SemiBold"
+                                                                   Opacity="0.8"
+                                                                   DockPanel.Dock="Right"
+                                                                   Margin="12,0,0,0"
+                                                                   VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Text}"
+                                                                   FontWeight="SemiBold"
+                                                                   TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Reason}"
+                                                               Opacity="0.8"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,4,0,0"
+                                                               Visibility="{Binding HasReason, Converter={StaticResource BooleanToVisibility}}"/>
+                                                    <TextBlock Margin="0,4,0,0"
+                                                               Visibility="{Binding HasMovedTo, Converter={StaticResource BooleanToVisibility}}">
+                                                        <Hyperlink Command="{Binding DataContext.NavigateToDateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                   CommandParameter="{Binding MovedToDate}">
+                                                            <Run Text="{Binding MovedToText, Mode=OneWay}"/>
+                                                        </Hyperlink>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Reflections -->
+                                <TextBlock Text="Reflections" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
+                                <TextBlock Text="No reflections for this day."
+                                           Opacity="0.65"
+                                           Margin="0,0,0,14"
+                                           Visibility="{Binding HasNoReflections, Converter={StaticResource BooleanToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Reflections}"
+                                              Visibility="{Binding HasReflections, Converter={StaticResource BooleanToVisibility}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#33808080"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="10,8"
+                                                    Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <StackPanel Orientation="Horizontal"
+                                                                    DockPanel.Dock="Right"
+                                                                    Visibility="{Binding IsNotEditing, Converter={StaticResource BooleanToVisibility}}">
+                                                            <Button Content="Edit"
+                                                                    Command="{Binding DataContext.BeginEditReflectionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Padding="10,2"
+                                                                    Margin="0,0,6,0"/>
+                                                            <Button Content="Delete"
+                                                                    Command="{Binding DataContext.DeleteReflectionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Padding="10,2"/>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="  ·  " Opacity="0.5"/>
+                                                            <TextBlock Text="{Binding TimeText}" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+
+                                                    <!-- Question -->
+                                                    <TextBlock Text="{Binding Prompt}"
+                                                               FontWeight="SemiBold"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,0,0,6"
+                                                               Visibility="{Binding HasPrompt, Converter={StaticResource BooleanToVisibility}}"/>
+
+                                                    <!-- Answer (view mode) -->
+                                                    <TextBlock Text="{Binding Text}"
+                                                               TextWrapping="Wrap"
+                                                               Visibility="{Binding IsNotEditing, Converter={StaticResource BooleanToVisibility}}"/>
+
+                                                    <!-- Answer (edit mode) -->
+                                                    <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BooleanToVisibility}}">
+                                                        <TextBox Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 AcceptsReturn="True"
+                                                                 TextWrapping="Wrap"
+                                                                 VerticalScrollBarVisibility="Auto"
+                                                                 MinHeight="72"
+                                                                 MaxHeight="220"
+                                                                 MaxLength="8000"
+                                                                 Padding="6,4"/>
+                                                        <TextBlock Text="{Binding ErrorMessage}"
+                                                                   Foreground="Crimson"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,4,0,0"
+                                                                   Visibility="{Binding HasErrorMessage, Converter={StaticResource BooleanToVisibility}}"/>
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                                            <Button Content="Cancel"
+                                                                    Command="{Binding DataContext.CancelEditReflectionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Padding="10,3"
+                                                                    Margin="0,0,6,0"/>
+                                                            <Button Content="Save"
+                                                                    Command="{Binding DataContext.SaveEditReflectionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Padding="12,3"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <!-- Draft (collapsed by default) -->
+                                                    <Expander Header="Zoe's draft"
+                                                              IsExpanded="False"
+                                                              Margin="0,8,0,0"
+                                                              Visibility="{Binding HasDraft, Converter={StaticResource BooleanToVisibility}}">
+                                                        <Border Background="#10808080"
+                                                                BorderBrush="#26808080"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                Padding="8,6"
+                                                                Margin="0,4,0,0">
+                                                            <TextBlock Text="{Binding Draft}" TextWrapping="Wrap"/>
+                                                        </Border>
+                                                    </Expander>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <TextBlock Grid.Row="2"
+                                   Text="{Binding StatusText}"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,0"/>
+                    </Grid>
+                </Grid>
+            </TabItem>
             <TabItem Header="Timeline">
                 <ListView ItemsSource="{Binding TimelineItems}" Margin="8">
                     <ListView.View>

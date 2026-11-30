@@ -143,6 +143,7 @@ Other agents: please pick a different issue. This claim goes stale if not renewe
 🔓 **Released**: claim by \`$me\` withdrawn because \`$name\` claimed it first." >/dev/null
     die "lost the race for #$issue to \"$name\". Pick another issue."
   fi
+  gh api --method PATCH "repos/{owner}/{repo}/issues/$issue" -f status="In progress" >/dev/null 2>&1 || true
   echo "Claimed #$issue as \"$me\"."
 }
 
@@ -164,6 +165,7 @@ cmd_release() {
   load_events "$issue"
   if [ -z "$(current_holder)" ]; then
     gh issue edit "$issue" --remove-label "$LABEL" --remove-assignee "@me" >/dev/null 2>&1 || true
+    gh api --method PATCH "repos/{owner}/{repo}/issues/$issue" -f status="Backlog" >/dev/null 2>&1 || true
   fi
   echo "Released #$issue."
 }

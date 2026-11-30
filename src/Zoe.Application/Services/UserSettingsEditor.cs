@@ -32,6 +32,10 @@ public sealed record SettingsEdits
 
     public TimeOnly? WeeklyReviewTime { get; init; }
 
+    public bool? MonthlyReviewEnabled { get; init; }
+
+    public bool? QuarterlyReviewEnabled { get; init; }
+
     public int? MaxInterventionsPerHour { get; init; }
 
     public TimeOnly? QuietHoursStart { get; init; }
@@ -75,7 +79,9 @@ public sealed record SettingsFormInput(
     CoachTone? CoachTone = null,
     bool? WeeklyReviewEnabled = null,
     DayOfWeek? WeeklyReviewDay = null,
-    string WeeklyReviewTime = "");
+    string WeeklyReviewTime = "",
+    bool? MonthlyReviewEnabled = null,
+    bool? QuarterlyReviewEnabled = null);
 
 public static class UserSettingsEditor
 {
@@ -219,6 +225,8 @@ public static class UserSettingsEditor
             WeeklyReviewEnabled = edits.WeeklyReviewEnabled ?? current.WeeklyReviewEnabled,
             WeeklyReviewDay = weeklyReviewDay,
             WeeklyReviewTime = edits.WeeklyReviewTime ?? current.WeeklyReviewTime,
+            MonthlyReviewEnabled = edits.MonthlyReviewEnabled ?? current.MonthlyReviewEnabled,
+            QuarterlyReviewEnabled = edits.QuarterlyReviewEnabled ?? current.QuarterlyReviewEnabled,
             MaxInterventionsPerHour = maxPerHour,
             QuietHoursStart = quietStart,
             QuietHoursEnd = quietEnd,
@@ -395,7 +403,9 @@ public static class UserSettingsEditor
             CoachTone = input.CoachTone,
             WeeklyReviewEnabled = input.WeeklyReviewEnabled,
             WeeklyReviewDay = input.WeeklyReviewDay,
-            WeeklyReviewTime = weeklyReviewTime
+            WeeklyReviewTime = weeklyReviewTime,
+            MonthlyReviewEnabled = input.MonthlyReviewEnabled,
+            QuarterlyReviewEnabled = input.QuarterlyReviewEnabled
         };
 
         return true;

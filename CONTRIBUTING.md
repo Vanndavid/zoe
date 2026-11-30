@@ -172,7 +172,7 @@ Interactive prompts (toasts with buttons and a text box) go through `IPromptServ
 | `checkin.morning.suggest` | #27 | commitment id | `use`, `keep` |
 | `reflection.ready` | #28 | local date | `open`, `later` |
 | `review.weekly.ready` | #29 | week start date | `open`, `later` |
-| `review.period.ready` | #38 | period start date | `open`, `later` |
+| `review.period.ready` | #38 (`PeriodReviewPrompts`) | `monthly:yyyy-MM-dd` or `quarterly:yyyy-MM-dd` | `open`, `later` |
 | `nudge` | #35 | intervention id | `back`, `thisiswork`, `moveit`, `snooze` |
 
 Answers can arrive late or twice, so every handler checks current state first and ignores stale answers.

@@ -47,6 +47,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEveningReflectionService, EveningReflectionService>();
         services.AddScoped<IMemoryDistillationService, MemoryDistillationService>();
         services.AddScoped<IWeeklyReviewDraftService, WeeklyReviewDraftService>();
+        services.AddScoped<IPeriodReviewDraftService, PeriodReviewDraftService>();
         return services;
     }
 }

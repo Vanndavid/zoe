@@ -110,6 +110,10 @@ public static class ServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWeeklyReviewSection, NudgeEffectivenessWeeklyReviewSection>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, WeeklyReviewCheckInHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, WeeklyReviewReadyResponseHandler>());
+        services.TryAddScoped<IPeriodReviewService, PeriodReviewService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, MonthlyReviewCheckInHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, QuarterlyReviewCheckInHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, PeriodReviewReadyResponseHandler>());
 
         // Hosts with a richer notifier (e.g. the WPF app's toasts) register their own after this.
         services.AddSingleton<INotificationService, ConsoleNotificationService>();

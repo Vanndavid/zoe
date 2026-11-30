@@ -76,6 +76,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_MemoryV2", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddWeeklyReviewSettings", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddNudgeEffectivenessSettings", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddPeriodReviewSettings", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -234,6 +235,8 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(storedSettings.WeeklyReviewEnabled);
         Assert.Equal(DayOfWeek.Sunday, storedSettings.WeeklyReviewDay);
         Assert.Equal(new TimeOnly(17, 0), storedSettings.WeeklyReviewTime);
+        Assert.True(storedSettings.MonthlyReviewEnabled);
+        Assert.True(storedSettings.QuarterlyReviewEnabled);
         Assert.Null(storedSettings.NudgeBaselineRate);
         Assert.Null(storedSettings.NudgeBaselineWeek);
         Assert.Equal(0, storedSettings.NudgeThresholdOffset);

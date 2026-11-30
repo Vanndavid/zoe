@@ -32,6 +32,10 @@ public sealed class UserSettings
 
     public TimeOnly WeeklyReviewTime { get; init; } = new(17, 0);
 
+    public bool MonthlyReviewEnabled { get; init; } = true;
+
+    public bool QuarterlyReviewEnabled { get; init; } = true;
+
     public int MaxInterventionsPerHour { get; init; } = 3;
 
     public TimeOnly? QuietHoursStart { get; init; }

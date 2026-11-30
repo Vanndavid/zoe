@@ -142,6 +142,12 @@ public sealed class ZoeDbContext : DbContext
                 .HasConversion(timeOnlyConverter)
                 .HasDefaultValue(new TimeOnly(17, 0))
                 .ValueGeneratedNever();
+            entity.Property(settings => settings.MonthlyReviewEnabled)
+                .HasDefaultValue(true)
+                .ValueGeneratedNever();
+            entity.Property(settings => settings.QuarterlyReviewEnabled)
+                .HasDefaultValue(true)
+                .ValueGeneratedNever();
             entity.Property(settings => settings.MaxInterventionsPerHour)
                 .HasDefaultValue(3)
                 .ValueGeneratedNever();

@@ -4,5 +4,7 @@ public enum CheckInKind
 {
     Morning,
     Evening,
-    Weekly
+    Weekly,
+    Monthly,
+    Quarterly
 }

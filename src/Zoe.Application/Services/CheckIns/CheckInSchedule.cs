@@ -39,6 +39,13 @@ public static class CheckInSchedule
         return date.DayOfWeek == settings.WeeklyReviewDay;
     }
 
+    public static bool IsMonthlyReviewDay(DateOnly date) => date.Day == 1;
+
+    public static bool IsQuarterlyReviewDay(DateOnly date) =>
+        date.Day == 1 && date.Month is 1 or 4 or 7 or 10;
+
+    public const int PeriodReviewCatchUpDays = 3;
+
     /// <summary>The configured weekly review date within the Monday-to-Sunday week containing <paramref name="anyDayInWeek"/>.</summary>
     public static DateOnly WeeklyReviewDate(UserSettings settings, DateOnly anyDayInWeek)
     {
@@ -86,6 +93,8 @@ public static class CheckInSchedule
             CheckInKind.Morning => settings.MorningCheckInTime,
             CheckInKind.Evening => settings.EveningCheckInTime,
             CheckInKind.Weekly => settings.WeeklyReviewTime,
+            CheckInKind.Monthly => settings.MorningCheckInTime,
+            CheckInKind.Quarterly => settings.MorningCheckInTime,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported check-in kind.")
         };
 
@@ -105,6 +114,12 @@ public static class CheckInSchedule
         {
             var (_, followingDayEnd) = LocalDay.Range(date.AddDays(1), zone);
             return followingDayEnd;
+        }
+
+        if (kind is CheckInKind.Monthly or CheckInKind.Quarterly)
+        {
+            var (_, catchUpEnd) = LocalDay.Range(date.AddDays(PeriodReviewCatchUpDays), zone);
+            return catchUpEnd;
         }
 
         var defaultDeadlineTime = kind switch

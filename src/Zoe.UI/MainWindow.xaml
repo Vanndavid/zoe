@@ -855,6 +855,8 @@
                             <TextBox Text="{Binding WeeklyReviewTime, UpdateSourceTrigger=PropertyChanged}"
                                      Width="70"/>
                         </StackPanel>
+                        <CheckBox Content="Enable monthly review (1st of each month)" IsChecked="{Binding MonthlyReviewEnabled}" Margin="0,4"/>
+                        <CheckBox Content="Enable quarterly review (Jan, Apr, Jul, Oct 1st)" IsChecked="{Binding QuarterlyReviewEnabled}" Margin="0,4"/>
 
                         <TextBlock Text="Schedule &amp; Nudges" FontWeight="Bold" Margin="0,12,0,6"/>
                         <Grid Margin="0,0,0,4">

@@ -571,6 +571,10 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue(15m);
 
+                    b.Property<bool>("MonthlyReviewEnabled")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<long>("MorningCheckInTime")
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(324000000000L);
@@ -584,6 +588,10 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                     b.Property<int>("NudgeThresholdOffset")
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(0);
+
+                    b.Property<bool>("QuarterlyReviewEnabled")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<long?>("QuietHoursEnd")
                         .HasColumnType("INTEGER");

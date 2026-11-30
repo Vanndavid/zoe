@@ -57,6 +57,8 @@ public sealed class CheckInSchedulerService : BackgroundService
             UserSettings settings;
             bool dailyDueToday;
             DateOnly? weeklyReviewDate;
+            DateOnly? monthlyReviewDate;
+            DateOnly? quarterlyReviewDate;
             IReadOnlyList<ActivityEvent> firedEvents;
 
             await using (var scope = _scopeFactory.CreateAsyncScope())
@@ -66,8 +68,10 @@ public sealed class CheckInSchedulerService : BackgroundService
 
                 dailyDueToday = settings.CheckInsEnabled && CheckInSchedule.IsCheckInDay(settings, today);
                 weeklyReviewDate = FindWeeklyReviewDate(settings, today);
+                monthlyReviewDate = FindMonthlyReviewDate(settings, today);
+                quarterlyReviewDate = FindQuarterlyReviewDate(settings, today);
 
-                if (!dailyDueToday && weeklyReviewDate is null)
+                if (!dailyDueToday && weeklyReviewDate is null && monthlyReviewDate is null && quarterlyReviewDate is null)
                 {
                     return;
                 }
@@ -102,16 +106,17 @@ public sealed class CheckInSchedulerService : BackgroundService
 
             if (weeklyReviewDate is { } reviewDate)
             {
-                var scheduledAt = CheckInSchedule.ScheduledAt(settings, CheckInKind.Weekly, reviewDate, zone);
-                var deadline = CheckInSchedule.Deadline(settings, CheckInKind.Weekly, reviewDate, zone);
-                var reviewDateText = reviewDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                await TryFireScheduledReviewAsync(settings, CheckInKind.Weekly, reviewDate, zone, now, firedEvents, cancellationToken);
+            }
 
-                if (now >= scheduledAt &&
-                    now < deadline &&
-                    !HasFired(firedEvents, nameof(CheckInKind.Weekly), reviewDateText))
-                {
-                    await FireKindAsync(CheckInKind.Weekly, reviewDate, reviewDateText, now, cancellationToken);
-                }
+            if (monthlyReviewDate is { } monthlyDate)
+            {
+                await TryFireScheduledReviewAsync(settings, CheckInKind.Monthly, monthlyDate, zone, now, firedEvents, cancellationToken);
+            }
+
+            if (quarterlyReviewDate is { } quarterlyDate)
+            {
+                await TryFireScheduledReviewAsync(settings, CheckInKind.Quarterly, quarterlyDate, zone, now, firedEvents, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -197,6 +202,27 @@ public sealed class CheckInSchedulerService : BackgroundService
             handlers.Count);
     }
 
+    private async Task TryFireScheduledReviewAsync(
+        UserSettings settings,
+        CheckInKind kind,
+        DateOnly reviewDate,
+        TimeZoneInfo zone,
+        DateTimeOffset now,
+        IReadOnlyList<ActivityEvent> firedEvents,
+        CancellationToken cancellationToken)
+    {
+        var scheduledAt = CheckInSchedule.ScheduledAt(settings, kind, reviewDate, zone);
+        var deadline = CheckInSchedule.Deadline(settings, kind, reviewDate, zone);
+        var reviewDateText = reviewDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        if (now >= scheduledAt &&
+            now < deadline &&
+            !HasFired(firedEvents, kind.ToString(), reviewDateText))
+        {
+            await FireKindAsync(kind, reviewDate, reviewDateText, now, cancellationToken);
+        }
+    }
+
     private static DateOnly? FindWeeklyReviewDate(UserSettings settings, DateOnly today)
     {
         if (!settings.WeeklyReviewEnabled)
@@ -213,6 +239,44 @@ public sealed class CheckInSchedulerService : BackgroundService
         if (CheckInSchedule.IsWeeklyReviewDay(settings, yesterday))
         {
             return yesterday;
+        }
+
+        return null;
+    }
+
+    private static DateOnly? FindMonthlyReviewDate(UserSettings settings, DateOnly today)
+    {
+        if (!settings.MonthlyReviewEnabled)
+        {
+            return null;
+        }
+
+        for (var offset = 0; offset <= CheckInSchedule.PeriodReviewCatchUpDays; offset++)
+        {
+            var candidate = today.AddDays(-offset);
+            if (CheckInSchedule.IsMonthlyReviewDay(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static DateOnly? FindQuarterlyReviewDate(UserSettings settings, DateOnly today)
+    {
+        if (!settings.QuarterlyReviewEnabled)
+        {
+            return null;
+        }
+
+        for (var offset = 0; offset <= CheckInSchedule.PeriodReviewCatchUpDays; offset++)
+        {
+            var candidate = today.AddDays(-offset);
+            if (CheckInSchedule.IsQuarterlyReviewDay(candidate))
+            {
+                return candidate;
+            }
         }
 
         return null;

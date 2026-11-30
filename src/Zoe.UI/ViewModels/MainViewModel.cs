@@ -178,6 +178,12 @@ public partial class MainViewModel : ObservableObject
     private string _weeklyReviewTime = "17:00";
 
     [ObservableProperty]
+    private bool _monthlyReviewEnabled = true;
+
+    [ObservableProperty]
+    private bool _quarterlyReviewEnabled = true;
+
+    [ObservableProperty]
     private string _workDayStartText = "09:00";
 
     [ObservableProperty]
@@ -268,6 +274,8 @@ public partial class MainViewModel : ObservableObject
             WeeklyReviewEnabled = WeeklyReviewEnabled,
             WeeklyReviewDay = WeeklyReviewDay,
             WeeklyReviewTime = weeklyTime,
+            MonthlyReviewEnabled = MonthlyReviewEnabled,
+            QuarterlyReviewEnabled = QuarterlyReviewEnabled,
             CoachTone = CoachTone
         };
 
@@ -367,6 +375,8 @@ public partial class MainViewModel : ObservableObject
         WeeklyReviewEnabled = settings.WeeklyReviewEnabled;
         WeeklyReviewDay = settings.WeeklyReviewDay;
         WeeklyReviewTime = settings.WeeklyReviewTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        MonthlyReviewEnabled = settings.MonthlyReviewEnabled;
+        QuarterlyReviewEnabled = settings.QuarterlyReviewEnabled;
         WorkDayStartText = settings.WorkDayStart.ToString(TimeFormat, CultureInfo.InvariantCulture);
         WorkDayEndText = settings.WorkDayEnd.ToString(TimeFormat, CultureInfo.InvariantCulture);
         InterventionCooldownMinutesText = settings.InterventionCooldownMinutes.ToString(CultureInfo.InvariantCulture);

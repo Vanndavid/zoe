@@ -111,20 +111,37 @@ public partial class ReflectionWindowViewModel : ObservableObject
         _goalStruggleDialogService = goalStruggleDialogService;
 
         var isWeekly = session.Kind == ReflectionKind.Weekly;
+        var isPeriod = session.Kind is ReflectionKind.Monthly or ReflectionKind.Quarterly;
+        var isReview = isWeekly || isPeriod;
         WindowTitle = string.IsNullOrWhiteSpace(session.Title) ? "Reflection" : session.Title;
-        DateSubtitle = isWeekly
-            ? $"Week of {session.LocalDate.ToString("MMM d", CultureInfo.CurrentCulture)} – {session.LocalDate.AddDays(6).ToString("MMM d, yyyy", CultureInfo.CurrentCulture)}"
-            : session.LocalDate.ToString("dddd, MMM d, yyyy", CultureInfo.CurrentCulture);
+        DateSubtitle = session.Kind switch
+        {
+            ReflectionKind.Weekly =>
+                $"Week of {session.LocalDate.ToString("MMM d", CultureInfo.CurrentCulture)} – {session.LocalDate.AddDays(6).ToString("MMM d, yyyy", CultureInfo.CurrentCulture)}",
+            ReflectionKind.Monthly =>
+                PeriodReviewPrompts.GetPeriodLabel(PeriodKind.Monthly, session.LocalDate),
+            ReflectionKind.Quarterly =>
+                PeriodReviewPrompts.GetPeriodLabel(PeriodKind.Quarterly, session.LocalDate),
+            _ => session.LocalDate.ToString("dddd, MMM d, yyyy", CultureInfo.CurrentCulture)
+        };
         DraftText = session.Draft.Draft;
         IsFallbackDraft = session.Draft.IsFallback;
-        FallbackNotice = isWeekly
-            ? "Offline summary built from this week's facts."
-            : "Offline draft built from today's facts.";
-        DismissButtonText = isWeekly ? "Later" : "Not tonight";
-        CommitmentStepHeading = isWeekly
-            ? "Commit to this change for next week?"
-            : "Commit to these for tomorrow?";
-        ProposedDateSubtitle = isWeekly
+        FallbackNotice = session.Kind switch
+        {
+            ReflectionKind.Weekly => "Offline summary built from this week's facts.",
+            ReflectionKind.Monthly => "Offline summary built from this month's facts.",
+            ReflectionKind.Quarterly => "Offline summary built from this quarter's facts.",
+            _ => "Offline draft built from today's facts."
+        };
+        DismissButtonText = isReview ? "Later" : "Not tonight";
+        CommitmentStepHeading = session.Kind switch
+        {
+            ReflectionKind.Weekly => "Commit to this change for next week?",
+            ReflectionKind.Monthly => "Commit to this change for next month?",
+            ReflectionKind.Quarterly => "Commit to this change for next quarter?",
+            _ => "Commit to these for tomorrow?"
+        };
+        ProposedDateSubtitle = isReview
             ? $"Starting {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}"
             : $"For {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}";
 

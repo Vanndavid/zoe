@@ -104,7 +104,10 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<IWeeklyReviewService, WeeklyReviewService>();
         services.TryAddScoped<IGoalStrugglingDetector, GoalStrugglingDetector>();
         services.TryAddScoped<GoalStruggleActionService>();
+        services.TryAddScoped<NudgeEffectivenessService>();
+        services.TryAddScoped<INudgeEffectivenessService>(provider => provider.GetRequiredService<NudgeEffectivenessService>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWeeklyReviewSection, GoalStrugglingWeeklyReviewSection>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IWeeklyReviewSection, NudgeEffectivenessWeeklyReviewSection>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, WeeklyReviewCheckInHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, WeeklyReviewReadyResponseHandler>());
 

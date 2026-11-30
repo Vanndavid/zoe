@@ -47,7 +47,11 @@ public sealed class DecisionEngine : IDecisionEngine
             return null;
         }
 
-        var action = DetermineAction(ruleResult.DistractionScore, context);
+        var thresholdOffset = Math.Clamp(
+            settings.NudgeThresholdOffset,
+            UserSettingsEditor.MinNudgeThresholdOffset,
+            UserSettingsEditor.MaxNudgeThresholdOffset);
+        var action = DetermineAction(ruleResult.DistractionScore, context, thresholdOffset);
         if (action == InterventionAction.Ignore || action == InterventionAction.Wait)
         {
             return null;
@@ -69,19 +73,22 @@ public sealed class DecisionEngine : IDecisionEngine
         };
     }
 
-    private static InterventionAction DetermineAction(double distractionScore, Context context)
+    private static InterventionAction DetermineAction(
+        double distractionScore,
+        Context context,
+        int thresholdOffset)
     {
-        if (distractionScore >= 80)
+        if (distractionScore >= 80 + thresholdOffset)
         {
             return InterventionAction.Escalate;
         }
 
-        if (distractionScore >= 60)
+        if (distractionScore >= 60 + thresholdOffset)
         {
             return InterventionAction.Warn;
         }
 
-        if (distractionScore >= 40)
+        if (distractionScore >= 40 + thresholdOffset)
         {
             return InterventionAction.Encourage;
         }

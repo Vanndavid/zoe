@@ -51,6 +51,12 @@ public sealed record SettingsEdits
 
     public CoachTone? CoachTone { get; init; }
 
+    public double? NudgeBaselineRate { get; init; }
+
+    public DateOnly? NudgeBaselineWeek { get; init; }
+
+    public int? NudgeThresholdOffset { get; init; }
+
     public DateTimeOffset? UpdatedAt { get; init; }
 }
 
@@ -81,6 +87,8 @@ public static class UserSettingsEditor
     public const int MaxRawEventRetentionDays = 3650;
     public const decimal MinMonthlyBudgetUsd = 0m;
     public const decimal MaxMonthlyBudgetUsd = 1000m;
+    public const int MinNudgeThresholdOffset = 0;
+    public const int MaxNudgeThresholdOffset = 30;
 
     private const string TimeFormat = "HH:mm";
 
@@ -184,6 +192,15 @@ public static class UserSettingsEditor
                 "Weekly review day must be a defined DayOfWeek value.");
         }
 
+        var nudgeThresholdOffset = edits.NudgeThresholdOffset ?? current.NudgeThresholdOffset;
+        if (nudgeThresholdOffset < MinNudgeThresholdOffset || nudgeThresholdOffset > MaxNudgeThresholdOffset)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(edits),
+                nudgeThresholdOffset,
+                $"Nudge threshold offset must be between {MinNudgeThresholdOffset} and {MaxNudgeThresholdOffset}.");
+        }
+
         var updatedAt = edits.UpdatedAt ?? (clock is not null ? clock.GetUtcNow() : current.UpdatedAt);
 
         return new UserSettings
@@ -210,6 +227,9 @@ public static class UserSettingsEditor
             LastVacuumAt = edits.LastVacuumAt ?? current.LastVacuumAt,
             MonthlyBudgetUsd = monthlyBudget,
             CoachTone = coachTone,
+            NudgeBaselineRate = edits.NudgeBaselineRate ?? current.NudgeBaselineRate,
+            NudgeBaselineWeek = edits.NudgeBaselineWeek ?? current.NudgeBaselineWeek,
+            NudgeThresholdOffset = nudgeThresholdOffset,
             UpdatedAt = updatedAt
         };
     }

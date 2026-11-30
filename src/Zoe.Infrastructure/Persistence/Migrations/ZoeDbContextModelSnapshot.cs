@@ -575,6 +575,16 @@ namespace Zoe.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(324000000000L);
 
+                    b.Property<double?>("NudgeBaselineRate")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateOnly?>("NudgeBaselineWeek")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NudgeThresholdOffset")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<long?>("QuietHoursEnd")
                         .HasColumnType("INTEGER");
 

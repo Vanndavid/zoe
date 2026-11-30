@@ -32,6 +32,9 @@ public class UserSettingsEditorTests
         LastVacuumAt = new DateTimeOffset(2026, 4, 1, 3, 0, 0, TimeSpan.Zero),
         MonthlyBudgetUsd = 25m,
         CoachTone = CoachTone.Blunt,
+        NudgeBaselineRate = 0.55,
+        NudgeBaselineWeek = new DateOnly(2026, 4, 6),
+        NudgeThresholdOffset = 10,
         UpdatedAt = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)
     };
 
@@ -73,6 +76,9 @@ public class UserSettingsEditorTests
             (nameof(UserSettings.LastVacuumAt), new SettingsEdits { LastVacuumAt = new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 5, 1, 3, 0, 0, TimeSpan.Zero)),
             (nameof(UserSettings.MonthlyBudgetUsd), new SettingsEdits { MonthlyBudgetUsd = 40m }, 40m),
             (nameof(UserSettings.CoachTone), new SettingsEdits { CoachTone = CoachTone.Gentle }, CoachTone.Gentle),
+            (nameof(UserSettings.NudgeBaselineRate), new SettingsEdits { NudgeBaselineRate = 0.72 }, 0.72),
+            (nameof(UserSettings.NudgeBaselineWeek), new SettingsEdits { NudgeBaselineWeek = new DateOnly(2026, 5, 4) }, new DateOnly(2026, 5, 4)),
+            (nameof(UserSettings.NudgeThresholdOffset), new SettingsEdits { NudgeThresholdOffset = 20 }, 20),
             (nameof(UserSettings.UpdatedAt), new SettingsEdits { UpdatedAt = new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero) }, new DateTimeOffset(2026, 6, 1, 9, 0, 0, TimeSpan.Zero))
         };
 

@@ -159,6 +159,11 @@ public sealed class ZoeDbContext : DbContext
                 .HasMaxLength(32)
                 .HasDefaultValue(CoachTone.Straight)
                 .ValueGeneratedNever();
+            entity.Property(settings => settings.NudgeBaselineRate);
+            entity.Property(settings => settings.NudgeBaselineWeek);
+            entity.Property(settings => settings.NudgeThresholdOffset)
+                .HasDefaultValue(0)
+                .ValueGeneratedNever();
             entity.Property(settings => settings.UpdatedAt).HasConversion(dateTimeOffsetConverter);
         });
 

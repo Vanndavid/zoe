@@ -50,5 +50,11 @@ public sealed class UserSettings
 
     public CoachTone CoachTone { get; init; } = CoachTone.Straight;
 
+    public double? NudgeBaselineRate { get; init; }
+
+    public DateOnly? NudgeBaselineWeek { get; init; }
+
+    public int NudgeThresholdOffset { get; init; }
+
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

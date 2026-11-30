@@ -42,6 +42,69 @@
                     </StackPanel>
                 </Border>
 
+                <Border Background="#FFF9EC"
+                        BorderBrush="#E8D5A8"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="12"
+                        Margin="0,0,0,14"
+                        Visibility="{Binding HasFlaggedGoals, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="Goals that may need rethinking"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding FlaggedGoals}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="White"
+                                            BorderBrush="#E8D5A8"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10,8"
+                                            Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding GoalName}"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Reason}"
+                                                       FontSize="12"
+                                                       Opacity="0.8"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,8"/>
+                                            <WrapPanel Visibility="{Binding IsPending, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <Button Content="Keep"
+                                                        Command="{Binding DataContext.KeepFlaggedGoalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="10,4"
+                                                        Margin="0,0,6,4"/>
+                                                <Button Content="Shrink target"
+                                                        Command="{Binding DataContext.ShrinkTargetFlaggedGoalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="10,4"
+                                                        Margin="0,0,6,4"/>
+                                                <Button Content="Change horizon"
+                                                        Command="{Binding DataContext.ChangeHorizonFlaggedGoalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="10,4"
+                                                        Margin="0,0,6,4"/>
+                                                <Button Content="Archive"
+                                                        Command="{Binding DataContext.ArchiveFlaggedGoalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="10,4"
+                                                        Margin="0,0,0,4"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding ResolutionNote}"
+                                                       FontSize="12"
+                                                       Foreground="#2E7D32"
+                                                       Visibility="{Binding IsResolved, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <ItemsControl ItemsSource="{Binding Questions}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

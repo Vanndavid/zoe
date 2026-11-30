@@ -9,7 +9,10 @@ public sealed record ReflectionSession(
     ReflectionDraft Draft,
     Func<IReadOnlyList<(string Question, string Answer)>, CancellationToken, Task<IReadOnlyList<ProposedCommitment>>>? ProposeCommitments,
     CommitmentSource ProposedSource,
-    DateOnly ProposedDate);
+    DateOnly ProposedDate)
+{
+    public IReadOnlyList<GoalStruggle> FlaggedGoals { get; init; } = [];
+}
 
 public interface IReflectionWindowService
 {

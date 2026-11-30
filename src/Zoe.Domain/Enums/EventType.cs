@@ -29,5 +29,6 @@ public enum EventType
     ClassificationCorrected,
     NudgeFeedback,
     NudgeSnoozed,
-    MemoryDistilled
+    MemoryDistilled,
+    GoalStruggleDismissed
 }

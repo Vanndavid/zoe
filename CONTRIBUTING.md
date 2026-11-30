@@ -151,7 +151,7 @@ Existing events are marked *now*. Planned ones name the issue that adds them; th
 | `SystemSuspended` / `SystemResumed` | `PowerEventsMonitor` (*now*) | — |
 | `ClassificationCorrected` | `ClassificationCorrectionService` (*now*) | `scope`, `fromCategory`, `toCategory`, `goalId`, `origin` |
 | `BudgetReached` | `RedactingLlmClient` (*now*) | `month` |
-| `GoalStruggleDismissed` | #30 | `goalId` |
+| `GoalStruggleDismissed` | `GoalStruggleActionService` (*now*) | `goalId` |
 | `MemoryDistilled` | `MemoryDistillationLoopService` (*now*) | `weekStart` |
 | `NudgeFeedback` | `NudgeResponseHandler` (*now*) | `interventionId`, `buttonId` |
 | `NudgeSnoozed` | `NudgeResponseHandler` (*now*) | `until` |

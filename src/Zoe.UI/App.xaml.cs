@@ -90,6 +90,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<ICommitmentLinkDialogService, WpfCommitmentLinkDialogService>();
                     services.AddSingleton<ISpanCorrectionDialogService, WpfSpanCorrectionDialogService>();
                     services.AddSingleton<IConfirmationDialogService, WpfConfirmationDialogService>();
+                    services.AddSingleton<IGoalStruggleDialogService, WpfGoalStruggleDialogService>();
                     services.AddSingleton<MainViewModel>();
                     services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<CheckInsViewModel>();

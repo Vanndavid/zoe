@@ -8,9 +8,48 @@ using Microsoft.Extensions.Logging;
 using Zoe.Application.Interfaces;
 using Zoe.Application.Services;
 using Zoe.Application.Services.Reflections;
+using Zoe.Application.Services.Reviews;
+using Zoe.Domain.Entities;
 using Zoe.Domain.Enums;
+using Zoe.UI.Services;
 
 namespace Zoe.UI.ViewModels;
+
+public partial class FlaggedGoalItemViewModel : ObservableObject
+{
+    public FlaggedGoalItemViewModel(
+        Guid goalId,
+        string goalName,
+        string reason,
+        double? weeklyHoursTarget,
+        GoalHorizon horizon)
+    {
+        GoalId = goalId;
+        GoalName = goalName;
+        Reason = reason;
+        WeeklyHoursTarget = weeklyHoursTarget;
+        Horizon = horizon;
+    }
+
+    public Guid GoalId { get; }
+
+    public string GoalName { get; }
+
+    public string Reason { get; }
+
+    public double? WeeklyHoursTarget { get; set; }
+
+    public GoalHorizon Horizon { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPending))]
+    private bool _isResolved;
+
+    public bool IsPending => !IsResolved;
+
+    [ObservableProperty]
+    private string _resolutionNote = string.Empty;
+}
 
 public partial class ReflectionQuestionItemViewModel : ObservableObject
 {
@@ -51,18 +90,25 @@ public partial class ReflectionWindowViewModel : ObservableObject
     private readonly ReflectionSession _session;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IGoalRepository _goalRepository;
+    private readonly IConfirmationDialogService? _confirmationDialogService;
+    private readonly IGoalStruggleDialogService? _goalStruggleDialogService;
     private readonly ILogger<ReflectionWindowViewModel> _logger;
 
     public ReflectionWindowViewModel(
         ReflectionSession session,
         IServiceScopeFactory scopeFactory,
         IGoalRepository goalRepository,
-        ILogger<ReflectionWindowViewModel> logger)
+        ILogger<ReflectionWindowViewModel> logger,
+        IConfirmationDialogService? confirmationDialogService = null,
+        IGoalStruggleDialogService? goalStruggleDialogService = null,
+        IReadOnlyList<Goal>? goals = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _confirmationDialogService = confirmationDialogService;
+        _goalStruggleDialogService = goalStruggleDialogService;
 
         var isWeekly = session.Kind == ReflectionKind.Weekly;
         WindowTitle = string.IsNullOrWhiteSpace(session.Title) ? "Reflection" : session.Title;
@@ -81,6 +127,18 @@ public partial class ReflectionWindowViewModel : ObservableObject
         ProposedDateSubtitle = isWeekly
             ? $"Starting {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}"
             : $"For {session.ProposedDate.ToString("ddd, MMM d", CultureInfo.CurrentCulture)}";
+
+        var goalsById = (goals ?? []).ToDictionary(goal => goal.Id);
+        foreach (var struggle in session.FlaggedGoals)
+        {
+            goalsById.TryGetValue(struggle.GoalId, out var goal);
+            FlaggedGoals.Add(new FlaggedGoalItemViewModel(
+                struggle.GoalId,
+                goal?.Name ?? struggle.GoalId.ToString(),
+                struggle.Reason,
+                goal?.WeeklyHoursTarget,
+                goal?.Horizon ?? GoalHorizon.Quarter));
+        }
 
         foreach (var question in session.Draft.Questions)
         {
@@ -107,6 +165,10 @@ public partial class ReflectionWindowViewModel : ObservableObject
 
     public string ProposedDateSubtitle { get; }
 
+    public ObservableCollection<FlaggedGoalItemViewModel> FlaggedGoals { get; } = [];
+
+    public bool HasFlaggedGoals => FlaggedGoals.Count > 0;
+
     public ObservableCollection<ReflectionQuestionItemViewModel> Questions { get; } = [];
 
     public ObservableCollection<ProposedCommitmentItemViewModel> ProposedCommitments { get; } = [];
@@ -128,6 +190,10 @@ public partial class ReflectionWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ConfirmCommitmentsCommand))]
     [NotifyCanExecuteChangedFor(nameof(SkipCommitmentsCommand))]
     [NotifyCanExecuteChangedFor(nameof(CloseCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KeepFlaggedGoalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShrinkTargetFlaggedGoalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ChangeHorizonFlaggedGoalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ArchiveFlaggedGoalCommand))]
     private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
@@ -248,6 +314,156 @@ public partial class ReflectionWindowViewModel : ObservableObject
         {
             _logger.LogWarning(ex, "Failed to create confirmed commitments for {Date}", _session.ProposedDate);
             ErrorMessage = "Couldn't add the selected commitments. Please try again.";
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyStatus = string.Empty;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
+    private async Task KeepFlaggedGoalAsync(FlaggedGoalItemViewModel? item)
+    {
+        if (item is null || item.IsResolved)
+        {
+            return;
+        }
+
+        if (_confirmationDialogService is not null
+            && !_confirmationDialogService.Confirm(
+                "Keep goal",
+                $"Keep \"{item.GoalName}\" as is and skip rethinking prompts for 3 weeks?"))
+        {
+            return;
+        }
+
+        await ExecuteGoalStruggleActionAsync(
+            item,
+            "Recording choice...",
+            async actions =>
+            {
+                await actions.DismissAsync(item.GoalId);
+                item.IsResolved = true;
+                item.ResolutionNote = "Kept — won't raise again for 3 weeks.";
+            });
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
+    private async Task ShrinkTargetFlaggedGoalAsync(FlaggedGoalItemViewModel? item)
+    {
+        if (item is null || item.IsResolved || _goalStruggleDialogService is null)
+        {
+            return;
+        }
+
+        var newTarget = _goalStruggleDialogService.PromptShrinkTarget(item.GoalName, item.WeeklyHoursTarget);
+        if (newTarget is null)
+        {
+            return;
+        }
+
+        var targetText = newTarget.Value.ToString("0.#", CultureInfo.CurrentCulture);
+        if (_confirmationDialogService is not null
+            && !_confirmationDialogService.Confirm(
+                "Shrink target",
+                $"Change \"{item.GoalName}\" weekly hours target to {targetText}h?"))
+        {
+            return;
+        }
+
+        await ExecuteGoalStruggleActionAsync(
+            item,
+            "Updating goal target...",
+            async actions =>
+            {
+                await actions.ShrinkTargetAsync(item.GoalId, newTarget.Value);
+                item.WeeklyHoursTarget = newTarget.Value;
+                item.IsResolved = true;
+                item.ResolutionNote = $"Target updated to {targetText}h/week.";
+            });
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
+    private async Task ChangeHorizonFlaggedGoalAsync(FlaggedGoalItemViewModel? item)
+    {
+        if (item is null || item.IsResolved || _goalStruggleDialogService is null)
+        {
+            return;
+        }
+
+        var newHorizon = _goalStruggleDialogService.PromptChangeHorizon(item.GoalName, item.Horizon);
+        if (newHorizon is null)
+        {
+            return;
+        }
+
+        if (_confirmationDialogService is not null
+            && !_confirmationDialogService.Confirm(
+                "Change horizon",
+                $"Change \"{item.GoalName}\" horizon to {newHorizon.Value}?"))
+        {
+            return;
+        }
+
+        await ExecuteGoalStruggleActionAsync(
+            item,
+            "Updating goal horizon...",
+            async actions =>
+            {
+                await actions.ChangeHorizonAsync(item.GoalId, newHorizon.Value);
+                item.Horizon = newHorizon.Value;
+                item.IsResolved = true;
+                item.ResolutionNote = $"Horizon changed to {newHorizon.Value}.";
+            });
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
+    private async Task ArchiveFlaggedGoalAsync(FlaggedGoalItemViewModel? item)
+    {
+        if (item is null || item.IsResolved)
+        {
+            return;
+        }
+
+        if (_confirmationDialogService is not null
+            && !_confirmationDialogService.Confirm(
+                "Archive goal",
+                $"Archive \"{item.GoalName}\"? It will no longer appear as an active goal."))
+        {
+            return;
+        }
+
+        await ExecuteGoalStruggleActionAsync(
+            item,
+            "Archiving goal...",
+            async actions =>
+            {
+                await actions.ArchiveAsync(item.GoalId);
+                item.IsResolved = true;
+                item.ResolutionNote = "Archived.";
+            });
+    }
+
+    private async Task ExecuteGoalStruggleActionAsync(
+        FlaggedGoalItemViewModel item,
+        string busyStatus,
+        Func<GoalStruggleActionService, Task> work)
+    {
+        IsBusy = true;
+        ErrorMessage = string.Empty;
+        BusyStatus = busyStatus;
+
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var actions = scope.ServiceProvider.GetRequiredService<GoalStruggleActionService>();
+            await work(actions);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to update flagged goal {GoalId}", item.GoalId);
+            ErrorMessage = "Couldn't apply the change to that goal. Please try again.";
         }
         finally
         {

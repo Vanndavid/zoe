@@ -12,16 +12,22 @@ public sealed class WpfReflectionWindowService : IReflectionWindowService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IGoalRepository _goalRepository;
+    private readonly IConfirmationDialogService _confirmationDialogService;
+    private readonly IGoalStruggleDialogService _goalStruggleDialogService;
     private readonly ILoggerFactory _loggerFactory;
     private readonly Dictionary<(ReflectionKind Kind, DateOnly Date), ReflectionWindow> _openWindows = [];
 
     public WpfReflectionWindowService(
         IServiceScopeFactory scopeFactory,
         IGoalRepository goalRepository,
+        IConfirmationDialogService confirmationDialogService,
+        IGoalStruggleDialogService goalStruggleDialogService,
         ILoggerFactory loggerFactory)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _goalRepository = goalRepository ?? throw new ArgumentNullException(nameof(goalRepository));
+        _confirmationDialogService = confirmationDialogService ?? throw new ArgumentNullException(nameof(confirmationDialogService));
+        _goalStruggleDialogService = goalStruggleDialogService ?? throw new ArgumentNullException(nameof(goalStruggleDialogService));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
     }
 
@@ -35,19 +41,26 @@ public sealed class WpfReflectionWindowService : IReflectionWindowService
             return;
         }
 
+        IReadOnlyList<Zoe.Domain.Entities.Goal> goals = session.FlaggedGoals.Count > 0
+            ? await _goalRepository.GetAllAsync(ct)
+            : [];
+
         if (app.Dispatcher.CheckAccess())
         {
-            ShowOnUiThread(app, session);
+            ShowOnUiThread(app, session, goals);
             return;
         }
 
         await app.Dispatcher.InvokeAsync(
-            () => ShowOnUiThread(app, session),
+            () => ShowOnUiThread(app, session, goals),
             DispatcherPriority.Normal,
             ct);
     }
 
-    private void ShowOnUiThread(System.Windows.Application app, ReflectionSession session)
+    private void ShowOnUiThread(
+        System.Windows.Application app,
+        ReflectionSession session,
+        IReadOnlyList<Zoe.Domain.Entities.Goal> goals)
     {
         var key = (session.Kind, session.LocalDate);
         if (_openWindows.TryGetValue(key, out var existing))
@@ -60,7 +73,10 @@ public sealed class WpfReflectionWindowService : IReflectionWindowService
             session,
             _scopeFactory,
             _goalRepository,
-            _loggerFactory.CreateLogger<ReflectionWindowViewModel>());
+            _loggerFactory.CreateLogger<ReflectionWindowViewModel>(),
+            _confirmationDialogService,
+            _goalStruggleDialogService,
+            goals);
 
         var window = new ReflectionWindow
         {

@@ -19,6 +19,7 @@ public sealed class WeeklyReviewReadyResponseHandler : IPromptResponseHandler
     private readonly IWeeklyReviewDraftService? _draftService;
     private readonly IWeeklyReviewService? _reviewService;
     private readonly IGoalRepository? _goalRepository;
+    private readonly IGoalStrugglingDetector? _strugglingDetector;
 
     public WeeklyReviewReadyResponseHandler(
         IReflectionRepository reflections,
@@ -26,7 +27,8 @@ public sealed class WeeklyReviewReadyResponseHandler : IPromptResponseHandler
         ILogger<WeeklyReviewReadyResponseHandler> logger,
         IWeeklyReviewDraftService? draftService = null,
         IWeeklyReviewService? reviewService = null,
-        IGoalRepository? goalRepository = null)
+        IGoalRepository? goalRepository = null,
+        IGoalStrugglingDetector? strugglingDetector = null)
     {
         _reflections = reflections ?? throw new ArgumentNullException(nameof(reflections));
         _windowService = windowService ?? throw new ArgumentNullException(nameof(windowService));
@@ -34,6 +36,7 @@ public sealed class WeeklyReviewReadyResponseHandler : IPromptResponseHandler
         _draftService = draftService;
         _reviewService = reviewService;
         _goalRepository = goalRepository;
+        _strugglingDetector = strugglingDetector;
     }
 
     public string Kind => WeeklyReviewPrompts.ReadyKind;
@@ -102,6 +105,12 @@ public sealed class WeeklyReviewReadyResponseHandler : IPromptResponseHandler
                     [new ProposedCommitment(change.Text.Trim(), GoalId: null)])
                 : null;
 
+        IReadOnlyList<GoalStruggle> flaggedGoals = [];
+        if (_strugglingDetector is not null)
+        {
+            flaggedGoals = await _strugglingDetector.DetectAsync(weekStart, ct);
+        }
+
         var session = new ReflectionSession(
             Kind: ReflectionKind.Weekly,
             LocalDate: weekStart,
@@ -109,7 +118,10 @@ public sealed class WeeklyReviewReadyResponseHandler : IPromptResponseHandler
             Draft: reflectionDraft,
             ProposeCommitments: proposeCommitments,
             ProposedSource: CommitmentSource.Review,
-            ProposedDate: weekStart.AddDays(7));
+            ProposedDate: weekStart.AddDays(7))
+        {
+            FlaggedGoals = flaggedGoals
+        };
 
         await _windowService.ShowAsync(session, ct);
     }

@@ -658,6 +658,14 @@ public class WeeklyReviewTests : IAsyncLifetime
 
         if (sections is not null)
         {
+            for (var i = services.Count - 1; i >= 0; i--)
+            {
+                if (services[i].ServiceType == typeof(IWeeklyReviewSection))
+                {
+                    services.RemoveAt(i);
+                }
+            }
+
             foreach (var section in sections)
             {
                 services.AddSingleton<IWeeklyReviewSection>(section);

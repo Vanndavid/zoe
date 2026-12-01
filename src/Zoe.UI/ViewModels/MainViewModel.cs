@@ -25,6 +25,7 @@ public partial class MainViewModel : ObservableObject
         TodayViewModel todayViewModel,
         CheckInsViewModel checkInsViewModel,
         JournalViewModel journalViewModel,
+        ChatViewModel chatViewModel,
         TimelineViewModel timelineViewModel,
         GoalsViewModel goalsViewModel,
         MemoriesViewModel memoriesViewModel,
@@ -36,6 +37,7 @@ public partial class MainViewModel : ObservableObject
         TodayView = todayViewModel;
         CheckIns = checkInsViewModel;
         Journal = journalViewModel;
+        Chat = chatViewModel;
         ActivityRules = activityRulesViewModel;
         TodayView.ClassificationRulesChanged += () => _ = ActivityRules.LoadAsync();
         Today = todayCommitmentViewModel;
@@ -64,6 +66,13 @@ public partial class MainViewModel : ObservableObject
         TimelineItems = _timelineViewModel.Items;
         Goals = goalsViewModel;
         Goals.PropertyChanged += OnGoalsPropertyChanged;
+        Chat.DataChanged += () =>
+        {
+            _ = Goals.LoadAsync();
+            _ = Today.LoadAsync();
+            _ = TodayView.LoadAsync();
+            _ = Journal.LoadAsync();
+        };
         Memories = memoriesViewModel;
         Memories.PropertyChanged += OnMemoriesPropertyChanged;
 
@@ -84,6 +93,8 @@ public partial class MainViewModel : ObservableObject
     public CheckInsViewModel CheckIns { get; }
 
     public JournalViewModel Journal { get; }
+
+    public ChatViewModel Chat { get; }
 
     public ObservableCollection<TimelineItemViewModel> TimelineItems { get; }
 
@@ -313,6 +324,7 @@ public partial class MainViewModel : ObservableObject
         await Journal.LoadAsync();
         await Goals.LoadAsync();
         await Memories.LoadAsync();
+        await Chat.LoadAsync();
         await ActivityRules.LoadAsync();
         await Data.LoadAsync();
 

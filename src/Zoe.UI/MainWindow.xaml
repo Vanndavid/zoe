@@ -663,6 +663,118 @@
                     </Grid>
                 </Grid>
             </TabItem>
+            <TabItem Header="Chat" DataContext="{Binding Chat}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button Content="New conversation"
+                                Command="{Binding NewConversationCommand}"
+                                DockPanel.Dock="Right"
+                                Padding="12,4"/>
+                        <TextBlock Text="Chat with Zoe"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
+                        <ItemsControl ItemsSource="{Binding Messages}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="#D9E0E8"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10,8"
+                                            Margin="0,0,0,8"
+                                            Background="#F9FAFC">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding Timestamp}"
+                                                           FontSize="11"
+                                                           Opacity="0.6"
+                                                           DockPanel.Dock="Right"/>
+                                                <TextBlock Text="{Binding SpeakerLabel}"
+                                                           FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Text}"
+                                                       TextWrapping="Wrap"
+                                                       LineHeight="19"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <ItemsControl Grid.Row="2"
+                                  ItemsSource="{Binding PendingProposals}"
+                                  Visibility="{Binding HasPendingProposals, Converter={StaticResource BooleanToVisibility}}"
+                                  Margin="0,0,0,8">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#FFF9EC"
+                                        BorderBrush="#E8D5A8"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="10,8"
+                                        Margin="0,0,0,6">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal"
+                                                    DockPanel.Dock="Right"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{Binding IsPending, Converter={StaticResource BooleanToVisibility}}">
+                                            <Button Content="Apply"
+                                                    Command="{Binding DataContext.ApplyProposalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Padding="12,4"
+                                                    Margin="8,0,6,0"/>
+                                            <Button Content="Decline"
+                                                    Command="{Binding DataContext.DeclineProposalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Padding="10,4"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Proposed change" FontSize="11" FontWeight="SemiBold" Opacity="0.7"/>
+                                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding OutcomeText}"
+                                                       FontSize="11"
+                                                       Foreground="#2E7D32"
+                                                       Visibility="{Binding IsHandled, Converter={StaticResource BooleanToVisibility}}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <DockPanel Grid.Row="3" Margin="0,0,0,4">
+                        <Button Content="Send"
+                                Command="{Binding SendCommand}"
+                                DockPanel.Dock="Right"
+                                Padding="16,6"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Bottom"/>
+                        <TextBox Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="44"
+                                 MaxHeight="120"
+                                 Padding="8,6"
+                                 IsEnabled="{Binding IsNotBusy}"/>
+                    </DockPanel>
+
+                    <TextBlock Grid.Row="4"
+                               Text="{Binding StatusText}"
+                               FontSize="12"
+                               Opacity="0.7"/>
+                </Grid>
+            </TabItem>
             <TabItem Header="Timeline">
                 <ListView ItemsSource="{Binding TimelineItems}" Margin="8">
                     <ListView.View>

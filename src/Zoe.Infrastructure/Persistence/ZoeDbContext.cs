@@ -42,6 +42,10 @@ public sealed class ZoeDbContext : DbContext
 
     public DbSet<SpanOverride> SpanOverrides => Set<SpanOverride>();
 
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var payloadConverter = new ValueConverter<EventPayload, string>(
@@ -303,6 +307,31 @@ public sealed class ZoeDbContext : DbContext
             entity.Property(item => item.Suggestion).HasMaxLength(500).IsRequired();
             entity.Property(item => item.IfThen).HasMaxLength(1000);
             entity.Property(item => item.CreatedAt).HasConversion(dateTimeOffsetConverter);
+        });
+
+        modelBuilder.Entity<ChatConversation>(entity =>
+        {
+            entity.ToTable("ChatConversations");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Title).HasMaxLength(256).IsRequired();
+            entity.Property(item => item.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.Property(item => item.UpdatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(item => item.UpdatedAt);
+        });
+
+        modelBuilder.Entity<ChatMessage>(entity =>
+        {
+            entity.ToTable("ChatMessages");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Role).HasMaxLength(32).IsRequired();
+            entity.Property(item => item.Text).IsRequired();
+            entity.Property(item => item.CreatedAt).HasConversion(dateTimeOffsetConverter);
+            entity.HasIndex(item => new { item.ConversationId, item.CreatedAt });
+            entity.HasIndex(item => item.CreatedAt);
+            entity.HasOne<ChatConversation>()
+                .WithMany()
+                .HasForeignKey(item => item.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

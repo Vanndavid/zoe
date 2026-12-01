@@ -48,6 +48,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMemoryDistillationService, MemoryDistillationService>();
         services.AddScoped<IWeeklyReviewDraftService, WeeklyReviewDraftService>();
         services.AddScoped<IPeriodReviewDraftService, PeriodReviewDraftService>();
+        services.AddScoped<ChatToolBox>();
+        services.AddScoped<IChatAgent>(provider => new ChatAgent(
+            provider.GetRequiredService<IChatRepository>(),
+            provider.GetRequiredService<ChatToolBox>(),
+            provider.GetRequiredService<IGoalRepository>(),
+            provider.GetRequiredService<ISettingsRepository>(),
+            provider.GetRequiredService<IOutboundRedactor>(),
+            provider.GetRequiredService<IOutboundLogRepository>(),
+            provider.GetRequiredService<IUsageLedger>(),
+            provider.GetRequiredService<ISecretStore>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ChatAgent>>(),
+            provider.GetService<IConfiguration>()?[ClaudeRequestFactory.ModelConfigKey]));
         return services;
     }
 }

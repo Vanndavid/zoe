@@ -104,7 +104,7 @@ public sealed partial class OutboundRedactor : IOutboundRedactor
         _fixedRules ?? _ruleRepository?.GetAll() ?? DefaultPrivacyRules.Seed;
 
     [GeneratedRegex(
-        @"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9._%+\-])",
+        @"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_%+\-])",
         RegexOptions.CultureInvariant)]
     private static partial Regex EmailRegex();
 

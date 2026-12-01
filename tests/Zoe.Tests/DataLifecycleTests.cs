@@ -502,6 +502,20 @@ public class DataExportImportTests : IAsyncLifetime
                 GoalId = goal.Id,
                 UpdatedAt = _clock.GetUtcNow()
             });
+            var chatRepo = services.GetRequiredService<IChatRepository>();
+            var conversation = await chatRepo.CreateConversationAsync(new ChatConversation
+            {
+                Title = "Sample chat",
+                CreatedAt = _clock.GetUtcNow(),
+                UpdatedAt = _clock.GetUtcNow()
+            });
+            await chatRepo.AddMessageAsync(new ChatMessage
+            {
+                ConversationId = conversation.Id,
+                Role = ChatMessage.UserRole,
+                Text = "How is my week going?",
+                CreatedAt = _clock.GetUtcNow()
+            });
             await services.GetRequiredService<ISpanService>().GetSpansAsync(day);
         });
     }

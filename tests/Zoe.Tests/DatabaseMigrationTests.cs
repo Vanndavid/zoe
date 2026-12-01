@@ -77,6 +77,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(applied, m => m.EndsWith("_AddWeeklyReviewSettings", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddNudgeEffectivenessSettings", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddPeriodReviewSettings", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddChat", StringComparison.Ordinal));
         Assert.Empty(pending);
 
         var migratedTables = await GetSqliteObjectsAsync(migratedPath, "table");
@@ -88,6 +89,8 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains("OutboundLog", migratedTables);
         Assert.Contains("SpanOverrides", migratedTables);
         Assert.Contains("MemoryTombstones", migratedTables);
+        Assert.Contains("ChatConversations", migratedTables);
+        Assert.Contains("ChatMessages", migratedTables);
 
         var migratedIndexes = await GetSqliteObjectsAsync(migratedPath, "index");
         Assert.Contains("IX_Reflections_LocalDate", migratedIndexes);

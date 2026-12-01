@@ -95,6 +95,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<TodayViewModel>();
                     services.AddSingleton<CheckInsViewModel>();
                     services.AddSingleton<JournalViewModel>();
+                    services.AddSingleton<ChatViewModel>();
                     services.AddSingleton<TimelineViewModel>();
                     services.AddSingleton<GoalsViewModel>();
                     services.AddSingleton<MemoriesViewModel>();

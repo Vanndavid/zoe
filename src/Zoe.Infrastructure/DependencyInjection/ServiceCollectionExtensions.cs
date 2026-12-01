@@ -56,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IActivityRuleService, ActivityRuleService>();
         services.AddSingleton<IPrivacyRuleRepository, SqlitePrivacyRuleRepository>();
         services.AddSingleton<IOutboundLogRepository, SqliteOutboundLogRepository>();
+        services.AddSingleton<IChatRepository, SqliteChatRepository>();
         services.AddSingleton<IPrivacyFilter, PrivacyFilter>();
 
         services.TryAddSingleton<ISecretStore, InMemorySecretStore>();
@@ -111,6 +112,8 @@ public static class ServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, WeeklyReviewCheckInHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, WeeklyReviewReadyResponseHandler>());
         services.TryAddScoped<IPeriodReviewService, PeriodReviewService>();
+        services.TryAddScoped<ChatProposalApplier>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IMemorySource, ChatMemorySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, MonthlyReviewCheckInHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICheckInHandler, QuarterlyReviewCheckInHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPromptResponseHandler, PeriodReviewReadyResponseHandler>());

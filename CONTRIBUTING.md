@@ -57,10 +57,11 @@ Dependencies point inwards: `Domain ← Application ← Infrastructure / AI / Wi
 | `Zoe.Domain` | Entities, enums, value objects | No dependencies. Entities are `sealed class` with `init` properties and `Guid Id = Guid.NewGuid()`. |
 | `Zoe.Application` | Service interfaces (`Interfaces/`) and logic (`Services/`): context, rules, decisions, statistics, memory, delivery | No EF Core, no Windows APIs, no UI. Repository *interfaces* live here. |
 | `Zoe.Infrastructure` | EF Core + SQLite (`Persistence/`), event bus, hosted loops (`Services/`), DI (`DependencyInjection/ServiceCollectionExtensions.cs`) | Repositories implement Application interfaces. |
-| `Zoe.AI` | `ILlmClient`, prompts (`Prompts/PromptBuilder.cs`), `CoachService` | The only project that talks to Claude. |
-| `Zoe.Windows` | Window and idle monitors, `MonitoringService` | Windows APIs only here, marked `[SupportedOSPlatform("windows")]`. Targets `net8.0` so it still builds on Linux. |
+| `Zoe.AI` | `ILlmClient`, prompts (`Prompts/PromptBuilder.cs`), `CoachService`, `ChatAgent`, `OutboundRedactor` | The only project that talks to Claude. |
+| `Zoe.Replay` | Offline replay and eval engine (`ReplayEngine`, `ReplayCli`, `ReplayComparer`) | Replays recorded exports through classifier, rules, and prompts; invoked by `Zoe.Host replay`. |
+| `Zoe.Windows` | Window, idle, and power monitors, `MonitoringService` | Windows APIs only here, marked `[SupportedOSPlatform("windows")]`. Targets `net8.0` so it still builds on Linux. |
 | `Zoe.UI` | WPF app: `App.xaml.cs` (host + DI), `MainWindow.xaml`, `ViewModels/`, `Services/` (toasts) | Windows only. Not in `Zoe.sln`. |
-| `Zoe.Host` | Console harness for development | Uses its own database file. |
+| `Zoe.Host` | Console harness and `replay` CLI | Uses its own database file. |
 | `tests/Zoe.Tests` | xUnit tests | References Domain, Application, Infrastructure and AI. Add a reference to `Zoe.Windows` if you need to test code there. |
 
 The pipeline: **monitors → `IEventBus` → `EventStoreHandler` (SQLite `ActivityEvents`) → `ContextService` → `RuleEngine` → `DecisionEngine` → `CoachService` (`ILlmClient`) → `InterventionDeliveryService` → `INotificationService`**. `CoachingLoopService` runs the check every minute while monitoring is on.
@@ -75,7 +76,7 @@ The pipeline: **monitors → `IEventBus` → `EventStoreHandler` (SQLite `Activi
 
 ### Persistence
 - Repositories take `IDbContextFactory<ZoeDbContext>`, create a context per call, read with `AsNoTracking()`, and are registered as singletons (so WPF view models can use them).
-- **Every schema change is an EF Core migration** once migrations exist (#5). Add one with:
+- **Every schema change is an EF Core migration.** Add one with:
   ```bash
   dotnet tool restore
   dotnet ef migrations add <PascalCaseName> --project src/Zoe.Infrastructure
@@ -93,7 +94,7 @@ The pipeline: **monitors → `IEventBus` → `EventStoreHandler` (SQLite `Activi
 Build them like `src/Zoe.Infrastructure/Services/CoachingLoopService.cs`: a `BackgroundService` that runs its loop through `Task.Run` (off the UI thread), creates a DI scope per tick, catches and logs exceptions so one failure doesn't stop the loop, and exposes a public `RunOnceAsync` that tests call directly. Use `new PeriodicTimer(interval, timeProvider)` so tests can drive it with `FakeTimeProvider`.
 
 ### Claude and privacy
-- Only `Zoe.AI` calls Claude, and only through `ILlmClient`. Once #23 lands, every request passes the `OutboundRedactor`, and nothing else may send user data off the machine.
+- Only `Zoe.AI` calls Claude, and only through `ILlmClient`. Every request passes `OutboundRedactor`, and nothing else may send user data off the machine.
 - Window titles, commitments, reflections and chat are personal. Don't log their text above `Debug`, and don't put real examples in tests, issues or commits.
 - Rules decide when to interrupt (`RuleEngine`, `DecisionEngine`, schedulers). Claude only words the message. Every Claude call has an offline fallback (`RuleBasedLlmClient` or fixed text), so Zoe keeps working with no key, no network or a spent budget.
 
@@ -133,7 +134,7 @@ It comes with `tests/Zoe.Tests/LocalDayTests.cs`, covering a DST spring-forward 
 
 ## Event catalogue
 
-Existing events are marked *now*. Planned ones name the issue that adds them; that issue owns the payload shape.
+All listed events are implemented (`*now*`). Add any new event here in the same change.
 
 | `EventType` | Published by | Payload keys |
 |---|---|---|

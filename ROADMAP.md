@@ -2,7 +2,9 @@
 
 Long-range plan, written October 2026 at commit `1639927` and updated in November 2026 with an accountability review that added Stage 1b. A visual version is published as a private claude.ai artifact: https://claude.ai/artifact/3EstbNiniqmXEJQ3iEKyLf
 
-**Tracking:** every piece of work below is a [GitHub issue](https://github.com/Vanndavid/zoe/issues) (#4–#42), grouped into one milestone per stage. Each issue says at the top which issues it waits for. It also holds everything needed to do it without reading this file: context, the code involved, the contract other issues rely on, and acceptance criteria. Before picking one up, read [CONTRIBUTING.md](CONTRIBUTING.md).
+> **Status (December 2026):** All 39 roadmap issues (#4–#42) across Stages 1–7 are implemented and closed on `main`. The **"Done when"** criteria below remain the real-world daily-usage milestones to validate on Windows.
+
+**Tracking:** every piece of work below was tracked as a [GitHub issue](https://github.com/Vanndavid/zoe/issues) (#4–#42), grouped into one milestone per stage. Before contributing new work, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **North star:** each day, week and quarter, Zoe answers *"Am I spending my life on what I said matters?"* with evidence, and helps close the gap.
 
@@ -12,7 +14,7 @@ Long-range plan, written October 2026 at commit `1639927` and updated in Novembe
 - **Core job:** mentor first. Daily and weekly reflection, goal planning and conversation lead; real-time nudges come second.
 - **AI:** Claude through the cloud API (official `Anthropic` NuGet package), behind a privacy boundary around everything that leaves the machine.
 
-## Where Zoe stands
+## Starting baseline (October 2026)
 
 **Works:** sensors → event bus → SQLite → context → rules → decision → delivery → toast, with tests. The decide/deliver split (`InterventionDeliveryService`), the hosted loop (`CoachingLoopService`) and persisted cooldowns are solid foundations.
 
